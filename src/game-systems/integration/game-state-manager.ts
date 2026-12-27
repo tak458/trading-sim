@@ -201,10 +201,10 @@ export class GameStateManager {
   /**
    * Handle update errors
    */
-  private handleUpdateError(error: any): void {
+  private handleUpdateError(error: unknown): void {
     console.error("Game state update error details:", {
-      error: error.message || error,
-      stack: error.stack,
+      error: error instanceof Error ? error.message : error,
+      stack: error instanceof Error ? error.stack : undefined,
       villageCount: this.gameState.villages.length,
       roadCount: this.gameState.roads.length,
       mapSize: `${this.config.mapSize}x${this.config.mapSize}`,

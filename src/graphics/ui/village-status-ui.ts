@@ -201,14 +201,12 @@ export class VillageStatusUI {
       const resourceTypes: ResourceType[] = ["food", "wood", "ore"];
 
       for (const resourceType of resourceTypes) {
-        const level = (village.economy.supplyDemandStatus as any)[resourceType];
+        const level = village.economy.supplyDemandStatus[resourceType];
 
         if (level === "shortage" || level === "critical") {
-          const production = (village.economy.production as any)[resourceType];
-          const consumption = (village.economy.consumption as any)[
-            resourceType
-          ];
-          const stock = (village.economy.stock as any)[resourceType];
+          const production = village.economy.production[resourceType];
+          const consumption = village.economy.consumption[resourceType];
+          const stock = village.economy.stock[resourceType];
           const stockDays =
             consumption > 0 ? stock / consumption : stock > 0 ? Infinity : 0;
 

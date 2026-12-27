@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { ResourceManager } from "../game-systems/economy/resource-manager";
 import type { Tile } from "../game-systems/world/map";
-import { 
+import {
+  applySettingsPreset,
   getGlobalSettingsManager,
   SETTINGS_PRESETS,
-  applySettingsPreset
 } from "../settings";
 
 describe("資源管理システム - 統合テスト", () => {
@@ -339,7 +339,7 @@ describe("資源管理システム - 統合テスト", () => {
     it("should use centralized settings system", () => {
       const settingsManager = getGlobalSettingsManager();
       const settings = settingsManager.getSettings();
-      
+
       expect(settings.resources).toBeDefined();
       expect(settings.resources.depletionRate).toBeDefined();
       expect(settings.resources.recoveryRate).toBeDefined();
@@ -348,7 +348,7 @@ describe("資源管理システム - 統合テスト", () => {
     it("should validate configuration through settings system", () => {
       const manager = new ResourceManager();
       const result = manager.validateCurrentConfig();
-      
+
       expect(result.isValid).toBe(true);
       expect(result.errors).toHaveLength(0);
     });
@@ -356,11 +356,11 @@ describe("資源管理システム - 統合テスト", () => {
     it("should update configuration through settings system", () => {
       const manager = new ResourceManager();
       const newConfig = { depletionRate: 0.15 };
-      
+
       const result = manager.updateConfig(newConfig);
-      
+
       expect(result.isValid).toBe(true);
-      
+
       const settingsManager = getGlobalSettingsManager();
       const currentSettings = settingsManager.getSettings();
       expect(currentSettings.resources.depletionRate).toBe(0.15);
@@ -368,9 +368,9 @@ describe("資源管理システム - 統合テスト", () => {
 
     it("should have access to settings presets", () => {
       const presets = SETTINGS_PRESETS;
-      
+
       expect(presets.length).toBe(1); // プロトタイプでは通常のみ
-      expect(presets.some(p => p.name === "normal")).toBe(true);
+      expect(presets.some((p) => p.name === "normal")).toBe(true);
     });
 
     it("should return false for preset application (moved to settings system)", () => {
@@ -464,8 +464,9 @@ describe("資源管理システム - 統合テスト", () => {
     it("should use centralized validation system", () => {
       const settingsManager = getGlobalSettingsManager();
       const currentSettings = settingsManager.getSettings();
-      
-      const validationResult = settingsManager.validateSettings(currentSettings);
+
+      const validationResult =
+        settingsManager.validateSettings(currentSettings);
       expect(validationResult.isValid).toBe(true);
       expect(validationResult.errors).toHaveLength(0);
     });
@@ -473,18 +474,18 @@ describe("資源管理システム - 統合テスト", () => {
     it("should update settings through centralized system", () => {
       const settingsManager = getGlobalSettingsManager();
       const result = settingsManager.updateSettings({
-        resources: { depletionRate: 0.12 }
+        resources: { depletionRate: 0.12 },
       });
 
       expect(result.isValid).toBe(true);
-      
+
       const updatedSettings = settingsManager.getSettings();
       expect(updatedSettings.resources.depletionRate).toBe(0.12);
     });
 
     it("should have access to preset configurations", () => {
       const presets = SETTINGS_PRESETS;
-      const normalPreset = presets.find(p => p.name === "normal");
+      const normalPreset = presets.find((p) => p.name === "normal");
 
       expect(normalPreset).toBeDefined();
       expect(presets).toHaveLength(1); // プロトタイプでは通常のみ
@@ -497,7 +498,7 @@ describe("資源管理システム - 統合テスト", () => {
         resources: {
           depletionRate: -0.1, // Invalid: negative
           recoveryRate: 1.5, // Invalid: > 1
-        }
+        },
       };
 
       const sanitized = settingsManager.sanitizeSettings(invalidSettings);
@@ -510,7 +511,9 @@ describe("資源管理システム - 統合テスト", () => {
   describe("デフォルト設定検証", () => {
     it("有効なデフォルト設定を持つ", () => {
       const settingsManager = getGlobalSettingsManager();
-      const validation = settingsManager.validateSettings(settingsManager.getSettings());
+      const validation = settingsManager.validateSettings(
+        settingsManager.getSettings(),
+      );
       expect(validation.isValid).toBe(true);
       expect(validation.errors).toHaveLength(0);
     });
@@ -518,7 +521,7 @@ describe("資源管理システム - 統合テスト", () => {
     it("バランスの取れたデフォルト値を持つ", () => {
       const settingsManager = getGlobalSettingsManager();
       const config = settingsManager.getSettings().resources;
-      
+
       expect(config.depletionRate).toBeGreaterThan(0);
       expect(config.depletionRate).toBeLessThanOrEqual(1);
       expect(config.recoveryRate).toBeGreaterThan(0);
@@ -538,7 +541,7 @@ describe("資源管理システム - 統合テスト", () => {
           recoveryRate: 0.02,
           recoveryDelay: 5,
           minRecoveryThreshold: 0.1,
-        }
+        },
       };
 
       const result = settingsManager.updateSettings(validConfig);
@@ -551,7 +554,7 @@ describe("資源管理システム - 統合テスト", () => {
       const invalidConfig = {
         resources: {
           depletionRate: -0.1, // 無効: 負の値
-        }
+        },
       };
 
       const result = settingsManager.updateSettings(invalidConfig);
@@ -565,7 +568,7 @@ describe("資源管理システム - 統合テスト", () => {
         resources: {
           depletionRate: -0.1,
           recoveryRate: 1.5,
-        }
+        },
       };
 
       const sanitized = settingsManager.sanitizeSettings(invalidConfig);
@@ -585,11 +588,11 @@ describe("資源管理システム - 統合テスト", () => {
 
     it("すべてのプリセットが有効な設定を持つ", () => {
       const settingsManager = getGlobalSettingsManager();
-      
+
       for (const preset of SETTINGS_PRESETS) {
         if (preset.settings.resources) {
           const testSettings = {
-            resources: preset.settings.resources
+            resources: preset.settings.resources,
           };
           const validation = settingsManager.updateSettings(testSettings);
           expect(validation.isValid).toBe(true);
@@ -598,7 +601,7 @@ describe("資源管理システム - 統合テスト", () => {
     });
 
     it("通常難易度のプリセットが存在する", () => {
-      const normalPreset = SETTINGS_PRESETS.find(p => p.name === "normal");
+      const normalPreset = SETTINGS_PRESETS.find((p) => p.name === "normal");
 
       expect(normalPreset).toBeDefined();
       expect(normalPreset?.description).toContain("プロトタイプ用");

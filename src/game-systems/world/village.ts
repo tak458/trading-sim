@@ -22,7 +22,7 @@ export interface Village {
   economy: VillageEconomy;
   lastUpdateTime: number;
   populationHistory: number[]; // 人口変化の履歴
-  
+
   // 食料消費タイミング管理
   nextFoodConsumptionTime: number; // 次回食料消費予定時刻（ティック）
 }
@@ -130,11 +130,17 @@ let supplyDemandBalancer: SupplyDemandBalancer | null = null;
 // 最終統合システム（パフォーマンス最適化を含む）
 let finalIntegrationSystem: FinalIntegrationSystem | null = null;
 
+type EconomyManagers = {
+  economyManager: VillageEconomyManager;
+  populationManager: PopulationManager;
+  buildingManager: BuildingManager;
+};
+
 /**
  * 経済システムマネージャーを初期化
  */
-async function initializeEconomyManagers(): Promise<void> {
-  if (!economyManager) {
+async function initializeEconomyManagers(): Promise<EconomyManagers> {
+  if (!economyManager || !populationManager || !buildingManager) {
     const config = getGlobalSettings().supplyDemand;
     economyManager = new VillageEconomyManager(config);
     populationManager = new PopulationManager(config);
@@ -161,6 +167,12 @@ async function initializeEconomyManagers(): Promise<void> {
       }
     }
   }
+
+  return {
+    economyManager,
+    populationManager,
+    buildingManager,
+  };
 }
 
 /**
@@ -243,18 +255,11 @@ export async function updateVillages(
   }
 
   // 経済システムマネージャーを初期化
-  await initializeEconomyManagers();
+  const managers = await initializeEconomyManagers();
 
   // 時間情報を準備
   const gameTime: GameTime = timeManager
-    ? {
-        currentTime: timeManager.getGameTime().currentTime,
-        deltaTime: timeManager.getGameTime().deltaTime,
-        totalTicks: timeManager.getGameTime().totalTicks,
-        totalSeconds: timeManager.getGameTime().totalSeconds,
-        totalMinutes: timeManager.getGameTime().totalMinutes,
-        currentTick: timeManager.getGameTime().currentTick,
-      }
+    ? timeManager.getGameTime()
     : {
         currentTime: Date.now(),
         deltaTime: 1.0,
@@ -293,13 +298,13 @@ export async function updateVillages(
       // 経済システムの更新（要件 1.4, 2.1, 3.1）
       try {
         // 1. 村の経済状況を更新
-        economyManager!.updateVillageEconomy(v, gameTime, map);
+        managers.economyManager.updateVillageEconomy(v, gameTime, map);
 
         // 2. 時間ベースの人口変化を処理（要件 2.1）
-        populationManager!.updatePopulation(v, gameTime);
+        managers.populationManager.updatePopulation(v, gameTime);
 
         // 3. 時間ベースの建物建設を処理（要件 3.1）
-        buildingManager!.updateBuildings(v, gameTime);
+        managers.buildingManager.updateBuildings(v, gameTime);
       } catch (error) {
         console.error(`村 (${v.x}, ${v.y}) の経済システム更新でエラー:`, error);
         // エラー時は経済システムをスキップして従来の処理を継続
@@ -396,7 +401,6 @@ export async function updateVillages(
     // 注意: 人口変化は既に PopulationManager で処理されているため、
     // ここでは従来の成長ロジックを経済システムの状況に基づいて調整のみ行う
 
-    const totalResources = v.storage.food + v.storage.wood + v.storage.ore;
     const totalAvailable =
       availableResources.food +
       availableResources.wood +
@@ -433,26 +437,6 @@ export async function updateVillages(
         Math.min(4, baseRadius + efficiencyAdjustment),
       );
     }
-  }
-
-  // 需給バランス評価と村間関係の更新（要件 6.4）
-  try {
-    // 全村の需給バランスを評価
-    const balanceComparison =
-      supplyDemandBalancer!.compareVillageBalances(villages);
-
-    // 資源不足村と余剰村を特定（要件 6.2, 6.3）
-    const supplyDemandInfo =
-      supplyDemandBalancer!.identifySupplyDemandVillages(villages);
-
-    // デバッグ情報（開発時のみ）
-    if (supplyDemandInfo.criticalVillages.length > 0) {
-      console.log(
-        `危機的状況の村: ${supplyDemandInfo.criticalVillages.length}村`,
-      );
-    }
-  } catch (error) {
-    console.error("需給バランス評価でエラー:", error);
   }
 
   // 簡易交易（既存システムとの連携を確保）
@@ -492,6 +476,13 @@ export async function updateVillages(
     }
   }
 }
+/**
+ * 最終統合システムを取得（初回の updateVillages で初期化されるまでは null）
+ */
+export function getFinalIntegrationSystem(): FinalIntegrationSystem | null {
+  return finalIntegrationSystem;
+}
+
 /**
  * 経済システムマネージャーへのアクセスを提供
  * 外部システム（UI等）が経済情報にアクセスするために使用

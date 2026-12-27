@@ -41,8 +41,9 @@ export class PopulationManager {
       this.errorHandler.correctInvalidValues(village);
 
       // 食料消費のタイミング制御
-      const currentTick = gameTime.currentTick || Math.floor(gameTime.currentTime / 1000);
-      
+      const currentTick =
+        gameTime.currentTick || Math.floor(gameTime.currentTime / 1000);
+
       // 初回または消費時刻に達した場合のみ食料を消費
       if (village.nextFoodConsumptionTime <= currentTick) {
         // 食料消費量を計算
@@ -169,9 +170,6 @@ export class PopulationManager {
     const hasGrowthPotential = village.population < 100; // 最大人口制限
 
     // 食料状況の確認
-    const currentFoodConsumption = this.calculateFoodConsumption(
-      village.population,
-    );
     const futurePopulation = village.population + 1;
     const futureFoodConsumption =
       this.calculateFoodConsumption(futurePopulation);
@@ -331,11 +329,14 @@ export class PopulationManager {
   ): number {
     const baseInterval = config.foodConsumptionInterval;
     const randomFactor = config.foodConsumptionRandomFactor;
-    
+
     // ランダム要素を適用（±randomFactor の範囲）
     const randomMultiplier = 1 + (Math.random() - 0.5) * 2 * randomFactor;
-    const actualInterval = Math.max(1, Math.round(baseInterval * randomMultiplier));
-    
+    const actualInterval = Math.max(
+      1,
+      Math.round(baseInterval * randomMultiplier),
+    );
+
     return currentTime + actualInterval;
   }
 }

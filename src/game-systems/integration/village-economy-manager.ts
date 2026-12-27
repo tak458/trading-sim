@@ -8,12 +8,11 @@ import {
   type SupplyDemandConfig,
 } from "../../settings";
 import { EconomyErrorHandler } from "../economy/economy-error-handler";
-import {
-  type Consumption,
-  type Production,
-  type SupplyDemandLevel,
-  type SupplyDemandStatus,
-  VillageEconomy,
+import type {
+  Consumption,
+  Production,
+  SupplyDemandLevel,
+  SupplyDemandStatus,
 } from "../economy/village-economy";
 import type { GameTime, ResourceInfo } from "../shared-types";
 import type { Tile } from "../world/map";
