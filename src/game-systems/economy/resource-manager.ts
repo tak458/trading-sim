@@ -1,9 +1,9 @@
 // src/game-systems/economy/resource-manager.ts
 
-import { 
-  getGlobalSettingsManager, 
+import {
+  getGlobalSettingsManager,
   type ResourceConfig,
-  type SettingsValidationResult 
+  type SettingsValidationResult,
 } from "../../settings";
 import type { Tile } from "../world/map";
 
@@ -57,7 +57,7 @@ export class ResourceManager {
     requestedAmount: number,
   ): number {
     const config = this.getConfig();
-    
+
     // 現在の資源量を確認
     const currentAmount = tile.resources[resourceType];
 
@@ -126,10 +126,7 @@ export class ResourceManager {
       }
 
       // 回復閾値をチェック
-      if (
-        depletionState > config.minRecoveryThreshold &&
-        currentAmount > 0
-      ) {
+      if (depletionState > config.minRecoveryThreshold && currentAmount > 0) {
         // 閾値を超えている場合は通常回復
       } else if (currentAmount === 0) {
         // 完全枯渇からの回復
@@ -199,7 +196,7 @@ export class ResourceManager {
    */
   getVisualState(tile: Tile): ResourceVisualState {
     const config = this.getConfig();
-    
+
     // 全資源の平均消耗状態を計算
     const depletionStates = [
       tile.depletionState.food,
@@ -286,15 +283,14 @@ export class ResourceManager {
    */
   updateConfig(newConfig: Partial<ResourceConfig>): SettingsValidationResult {
     return this.settingsManager.updateSettings({
-      resources: newConfig
+      resources: newConfig,
     });
   }
 
   /**
    * プリセット設定を適用（統合設定システム経由）
    */
-  applyPreset(presetName: string): boolean {
-    const presets = this.settingsManager.getSettings();
+  applyPreset(_presetName: string): boolean {
     // プリセットは統合設定システムで管理されているため、
     // applySettingsPreset関数を使用することを推奨
     return false; // この機能は統合設定システムに移行
@@ -304,6 +300,8 @@ export class ResourceManager {
    * 現在の設定を検証
    */
   validateCurrentConfig(): SettingsValidationResult {
-    return this.settingsManager.validateSettings(this.settingsManager.getSettings());
+    return this.settingsManager.validateSettings(
+      this.settingsManager.getSettings(),
+    );
   }
 }

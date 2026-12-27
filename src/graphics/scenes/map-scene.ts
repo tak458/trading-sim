@@ -1,6 +1,8 @@
 // src/graphics/scenes/map-scene.ts - Phaser3 rendering implementation
 import Phaser from "phaser";
+import type { ResourceVisualState } from "../../game-systems/economy/resource-manager";
 import {
+  type DisplayState,
   type GameConfig,
   GameStateManager,
 } from "../../game-systems/integration/game-state-manager";
@@ -15,6 +17,7 @@ import type {
   RenderConfig,
   UIRenderer,
 } from "../interfaces/renderer";
+import type { UIScene } from "./ui-scene";
 
 const TILE_SIZE = 8;
 const MAP_SIZE = 64;
@@ -220,12 +223,12 @@ export class MapScene
         road.path[0].x * config.tileSize + config.tileSize / 2,
         road.path[0].y * config.tileSize + config.tileSize / 2,
       );
-      road.path.forEach((p) =>
+      for (const p of road.path) {
         this.roadsGraphics!.lineTo(
           p.x * config.tileSize + config.tileSize / 2,
           p.y * config.tileSize + config.tileSize / 2,
-        ),
-      );
+        );
+      }
       this.roadsGraphics!.strokePath();
     });
   }
@@ -369,7 +372,10 @@ export class MapScene
   /**
    * Apply visual effects to base color
    */
-  private applyVisualEffects(baseColor: number, visualState: any): number {
+  private applyVisualEffects(
+    baseColor: number,
+    visualState: ResourceVisualState,
+  ): number {
     if (visualState.isDepleted) {
       const baseColorObj = Phaser.Display.Color.ValueToColor(baseColor);
       const targetColorObj = Phaser.Display.Color.ValueToColor(0xff4444);
@@ -425,7 +431,9 @@ export class MapScene
 
   updateVillageTexts(villages: Village[], config: RenderConfig): void {
     // Clear existing texts
-    this.villageTexts.forEach((text) => text.destroy());
+    for (const text of this.villageTexts) {
+      text.destroy();
+    }
     this.villageTexts = [];
 
     // Create new texts
@@ -485,8 +493,6 @@ export class MapScene
       `Depletion: ${((1 - visualState.recoveryProgress) * 100).toFixed(0)}%`,
     ];
 
-    // Convert screen coordinates to world coordinates for tooltip positioning
-    const worldPoint = this.cameras.main.getWorldPoint(mouseX, mouseY);
     const tooltipX =
       tileX * this.renderConfig.tileSize + this.renderConfig.tileSize;
     const tooltipY = tileY * this.renderConfig.tileSize;
@@ -784,7 +790,7 @@ export class MapScene
   /**
    * 更新エラーハンドリング
    */
-  handleUpdateError(error: any): void {
+  handleUpdateError(error: Error): void {
     console.error("Map scene update error details:", {
       error: error.message || error,
       stack: error.stack,
@@ -822,10 +828,8 @@ export class MapScene
     this.renderSelectedTile(tileX, tileY, this.renderConfig);
 
     // UISceneのタイル情報を更新
-    const uiScene = this.scene.get("UIScene") as any;
-    if (uiScene && uiScene.updateTileInfo) {
-      uiScene.updateTileInfo();
-    }
+    const uiScene = this.scene.get("UIScene") as UIScene | undefined;
+    uiScene?.updateTileInfo?.();
 
     // 右クリックまたはShift+クリックで資源調整を実行
     if (pointer.rightButtonDown() || pointer.event.shiftKey) {
@@ -877,8 +881,7 @@ export class MapScene
    */
   handleResourceInfoClick(pointer: Phaser.Input.Pointer): void {
     // Divine Interventionモードがアクティブな場合は処理しない
-    const mainScene = this.scene.get("MainScene") as any;
-    if (mainScene && mainScene.divineState.isActive) return;
+    if (this.gameStateManager.getDisplayState().divineState.isActive) return;
 
     // クリック位置をワールド座標に変換してからタイル座標に変換
     const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
@@ -1006,7 +1009,7 @@ export class MapScene
   }
 
   // Methods for UI Scene to control display state
-  setDivineState(state: any): void {
+  setDivineState(state: Partial<DisplayState["divineState"]>): void {
     this.gameStateManager.setDivineState(state);
 
     // Update visual representation if needed
@@ -1023,7 +1026,9 @@ export class MapScene
     }
   }
 
-  setResourceInfoState(state: any): void {
+  setResourceInfoState(
+    state: Partial<DisplayState["resourceInfoState"]>,
+  ): void {
     this.gameStateManager.setResourceInfoState(state);
   }
 

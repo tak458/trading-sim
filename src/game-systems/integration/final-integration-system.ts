@@ -46,7 +46,7 @@ export interface IntegrationTestResult {
   passed: boolean;
   message: string;
   executionTime: number;
-  details?: any;
+  details?: unknown;
 }
 
 /**
@@ -183,11 +183,7 @@ export class FinalIntegrationSystem {
       const updateStartTime = performance.now();
 
       // パフォーマンス最適化された更新
-      const wasUpdated = this.performanceOptimizer.optimizedUpdate(
-        villages,
-        gameTime,
-        map,
-      );
+      this.performanceOptimizer.optimizedUpdate(villages, gameTime, map);
 
       // 定期的なシステム健全性チェック
       if (this.shouldPerformHealthCheck()) {

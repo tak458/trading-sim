@@ -22,7 +22,7 @@ export interface Village {
   economy: VillageEconomy;
   lastUpdateTime: number;
   populationHistory: number[]; // 人口変化の履歴
-  
+
   // 食料消費タイミング管理
   nextFoodConsumptionTime: number; // 次回食料消費予定時刻（ティック）
 }
@@ -396,7 +396,6 @@ export async function updateVillages(
     // 注意: 人口変化は既に PopulationManager で処理されているため、
     // ここでは従来の成長ロジックを経済システムの状況に基づいて調整のみ行う
 
-    const totalResources = v.storage.food + v.storage.wood + v.storage.ore;
     const totalAvailable =
       availableResources.food +
       availableResources.wood +
@@ -433,26 +432,6 @@ export async function updateVillages(
         Math.min(4, baseRadius + efficiencyAdjustment),
       );
     }
-  }
-
-  // 需給バランス評価と村間関係の更新（要件 6.4）
-  try {
-    // 全村の需給バランスを評価
-    const balanceComparison =
-      supplyDemandBalancer!.compareVillageBalances(villages);
-
-    // 資源不足村と余剰村を特定（要件 6.2, 6.3）
-    const supplyDemandInfo =
-      supplyDemandBalancer!.identifySupplyDemandVillages(villages);
-
-    // デバッグ情報（開発時のみ）
-    if (supplyDemandInfo.criticalVillages.length > 0) {
-      console.log(
-        `危機的状況の村: ${supplyDemandInfo.criticalVillages.length}村`,
-      );
-    }
-  } catch (error) {
-    console.error("需給バランス評価でエラー:", error);
   }
 
   // 簡易交易（既存システムとの連携を確保）

@@ -28,8 +28,8 @@ export interface EconomyError {
   message: string;
   timestamp: number;
   recoveryAction: string;
-  originalValue?: any;
-  correctedValue?: any;
+  originalValue?: unknown;
+  correctedValue?: unknown;
 }
 
 /**
@@ -484,9 +484,6 @@ export class EconomyErrorHandler {
 
     // 人口と建物数の関係性
     if (village.economy.buildings) {
-      const expectedBuildings = Math.floor(
-        village.population * this.config.buildingsPerPopulation,
-      );
       const actualBuildings = village.economy.buildings.count;
 
       if (actualBuildings > village.population) {
@@ -728,8 +725,8 @@ export class EconomyErrorHandler {
     errorType: EconomyErrorType,
     message: string,
     recoveryAction: string,
-    originalValue?: any,
-    correctedValue?: any,
+    originalValue?: unknown,
+    correctedValue?: unknown,
   ): EconomyError {
     return {
       villageId,
@@ -759,8 +756,8 @@ export class EconomyErrorHandler {
   private logCorrection(
     villageId: string,
     field: string,
-    originalValue: any,
-    correctedValue: any,
+    originalValue: unknown,
+    correctedValue: unknown,
   ): void {
     this.logError(
       this.createError(

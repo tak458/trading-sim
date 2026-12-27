@@ -147,9 +147,9 @@ export interface PartialGameSettings {
 export interface SettingsValidationError {
   category: keyof GameSettings;
   field: string;
-  value: any;
+  value: unknown;
   message: string;
-  suggestedValue?: any;
+  suggestedValue?: unknown;
 }
 
 /**
@@ -676,7 +676,9 @@ export class SettingsManager {
     changedCategories.forEach((category) => {
       const categoryListeners = this.listeners.get(category);
       if (categoryListeners) {
-        categoryListeners.forEach((listener) => listener(newSettings));
+        for (const listener of categoryListeners) {
+          listener(newSettings);
+        }
       }
     });
   }

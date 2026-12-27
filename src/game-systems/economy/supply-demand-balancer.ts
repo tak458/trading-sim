@@ -151,17 +151,11 @@ export class SupplyDemandBalancer {
   compareVillageBalances(
     villages: Village[],
   ): Record<ResourceType, VillageBalanceComparison> {
-    const resourceTypes: ResourceType[] = ["food", "wood", "ore"];
-    const result: Record<ResourceType, VillageBalanceComparison> = {} as any;
-
-    for (const resourceType of resourceTypes) {
-      result[resourceType] = this.calculateResourceBalance(
-        villages,
-        resourceType,
-      );
-    }
-
-    return result;
+    return {
+      food: this.calculateResourceBalance(villages, "food"),
+      wood: this.calculateResourceBalance(villages, "wood"),
+      ore: this.calculateResourceBalance(villages, "ore"),
+    };
   }
 
   /**
