@@ -5,257 +5,34 @@
  * このファイルは全てのゲーム設定を統合し、型安全な設定管理を提供します。
  */
 
-/**
- * 資源管理設定インターフェース
- */
-export interface ResourceConfig {
-  depletionRate: number; // 採取時の消耗率 (0.1 = 10%減少)
-  recoveryRate: number; // 回復率 (フレームあたり)
-  recoveryDelay: number; // 枯渇後の回復開始遅延（フレーム数）
-  minRecoveryThreshold: number; // 回復開始の最小閾値
-  typeMultipliers: TileTypeMultipliers;
-}
+import {
+  DEFAULT_GAME_SETTINGS,
+  DEFAULT_GAMEPLAY_CONFIG,
+  DEFAULT_GRAPHICS_CONFIG,
+  DEFAULT_RESOURCE_CONFIG,
+  DEFAULT_SUPPLY_DEMAND_CONFIG,
+  DEFAULT_TIME_CONFIG,
+} from "./settings-defaults";
+import type {
+  CameraConfig,
+  GameplayConfig,
+  GameSettings,
+  GraphicsConfig,
+  PartialGameSettings,
+  ResourceAmounts,
+  ResourceConfig,
+  SettingsValidationError,
+  SettingsValidationResult,
+  SupplyDemandConfig,
+  TileTypeMultipliers,
+  TimeConfig,
+  UIConfig,
+} from "./settings-types";
+
+export * from "./settings-defaults";
+export * from "./settings-types";
 
 /**
- * タイルタイプ別の資源回復倍率
- */
-export interface TileTypeMultipliers {
-  water: { food: number; wood: number; ore: number };
-  land: { food: number; wood: number; ore: number };
-  forest: { food: number; wood: number; ore: number };
-  mountain: { food: number; wood: number; ore: number };
-  road: { food: number; wood: number; ore: number };
-}
-
-/**
- * 需給システム設定インターフェース
- */
-export interface SupplyDemandConfig {
-  // 人口関連設定
-  foodConsumptionPerPerson: number; // 1人当たりの食料消費量
-  populationGrowthRate: number; // 人口増加率
-  populationDeclineRate: number; // 人口減少率
-
-  // 食料消費タイミング設定
-  foodConsumptionInterval: number; // 食料消費の基本間隔（ティック）
-  foodConsumptionRandomFactor: number; // 消費間隔のランダム要素（0.0-1.0）
-
-  // 建物関連設定
-  buildingsPerPopulation: number; // 人口当たりの建物数
-  buildingWoodCost: number; // 建物1つの木材コスト
-  buildingOreCost: number; // 建物1つの鉱石コスト
-
-  // 需給バランス判定閾値
-  surplusThreshold: number; // 余剰判定閾値
-  shortageThreshold: number; // 不足判定閾値
-  criticalThreshold: number; // 危機判定閾値
-
-  // ストック関連設定
-  baseStorageCapacity: number; // 基本ストック容量
-  storageCapacityPerBuilding: number; // 建物1つあたりの追加容量
-}
-
-/**
- * 時間システム設定インターフェース
- */
-export interface TimeConfig {
-  gameSpeed: number; // ゲーム速度倍率
-  ticksPerSecond: number; // 1秒あたりのティック数
-  updateIntervals: {
-    resources: number; // 資源更新間隔（ティック）
-    villages: number; // 村更新間隔（ティック）
-    trade: number; // 交易更新間隔（ティック）
-    visuals: number; // 視覚更新間隔（ティック）
-  };
-}
-
-/**
- * グラフィックス設定インターフェース
- */
-export interface GraphicsConfig {
-  tileSize: number; // タイルサイズ（ピクセル）
-  mapSize: number; // マップサイズ（タイル数）
-  cameraSettings: CameraConfig;
-  uiSettings: UIConfig;
-}
-
-/**
- * カメラ設定インターフェース
- */
-export interface CameraConfig {
-  zoomMin: number; // 最小ズーム
-  zoomMax: number; // 最大ズーム
-  zoomDefault: number; // デフォルトズーム
-  panSpeed: number; // パン速度
-}
-
-/**
- * UI設定インターフェース
- */
-export interface UIConfig {
-  fontSize: number; // フォントサイズ
-  panelOpacity: number; // パネル透明度
-  animationSpeed: number; // アニメーション速度
-  showDebugInfo: boolean; // デバッグ情報表示
-}
-
-/**
- * ゲームプレイ設定インターフェース
- */
-export interface GameplayConfig {
-  difficulty: "normal";
-  villageCount: number; // 村の数
-  initialResources: ResourceAmounts;
-  autoSave: boolean; // 自動保存
-  autoSaveInterval: number; // 自動保存間隔（秒）
-}
-
-/**
- * 資源量インターフェース
- */
-export interface ResourceAmounts {
-  food: number;
-  wood: number;
-  ore: number;
-}
-
-/**
- * 統合ゲーム設定インターフェース
- */
-export interface GameSettings {
-  resources: ResourceConfig;
-  supplyDemand: SupplyDemandConfig;
-  time: TimeConfig;
-  graphics: GraphicsConfig;
-  gameplay: GameplayConfig;
-}
-
-/**
- * 部分的なゲーム設定インターフェース（更新用）
- */
-export interface PartialGameSettings {
-  resources?: Partial<ResourceConfig>;
-  supplyDemand?: Partial<SupplyDemandConfig>;
-  time?: Partial<TimeConfig>;
-  graphics?: Partial<GraphicsConfig>;
-  gameplay?: Partial<GameplayConfig>;
-}
-
-/**
- * 設定検証エラーインターフェース
- */
-export interface SettingsValidationError {
-  category: keyof GameSettings;
-  field: string;
-  value: unknown;
-  message: string;
-  suggestedValue?: unknown;
-}
-
-/**
- * 設定検証結果インターフェース
- */
-export interface SettingsValidationResult {
-  isValid: boolean;
-  errors: SettingsValidationError[];
-  warnings: SettingsValidationError[];
-  correctedSettings?: GameSettings;
-}
-
-/**
- * デフォルト設定値
- */
-export const DEFAULT_RESOURCE_CONFIG: ResourceConfig = {
-  depletionRate: 0.08, // 8%の消耗率（10%から減少）
-  recoveryRate: 0.025, // ティックあたり2.5%回復（2%から増加）
-  recoveryDelay: 4, // 4ティック（4秒）の遅延（5秒から短縮）
-  minRecoveryThreshold: 0.1, // 10%以下で回復開始
-  typeMultipliers: {
-    water: { food: 0.0, wood: 0.0, ore: 0.0 }, // 水域は資源なし
-    land: { food: 2.0, wood: 0.5, ore: 0.3 }, // 食料生産を1.5→2.0に増加
-    forest: { food: 1.2, wood: 2.0, ore: 0.2 }, // 食料生産を0.8→1.2に増加
-    mountain: { food: 0.5, wood: 0.5, ore: 2.5 }, // 食料生産を0.3→0.5に増加
-    road: { food: 0.1, wood: 0.1, ore: 0.1 }, // 道路は資源が少ない
-  },
-};
-
-export const DEFAULT_SUPPLY_DEMAND_CONFIG: SupplyDemandConfig = {
-  // 人口関連
-  foodConsumptionPerPerson: 1.0, // 1人当たり1食料/消費タイミング
-  populationGrowthRate: 0.015, // 1.5%の成長率（2%から減少）
-  populationDeclineRate: 0.05, // 5%の減少率
-
-  // 食料消費タイミング設定
-  foodConsumptionInterval: 5, // 5ティックごとに食料消費
-  foodConsumptionRandomFactor: 0.3, // ±30%のランダム要素
-
-  // 建物関連
-  buildingsPerPopulation: 0.1, // 人口10人につき1建物
-  buildingWoodCost: 10, // 建物1つにつき木材10
-  buildingOreCost: 5, // 建物1つにつき鉱石5
-
-  // 需給バランス閾値
-  surplusThreshold: 1.5, // 消費量の1.5倍以上で余剰
-  shortageThreshold: 0.8, // 消費量の0.8倍以下で不足
-  criticalThreshold: 0.3, // 消費量の0.3倍以下で危機
-
-  // ストック関連
-  baseStorageCapacity: 100, // 基本容量100
-  storageCapacityPerBuilding: 20, // 建物1つにつき+20容量
-};
-
-export const DEFAULT_TIME_CONFIG: TimeConfig = {
-  gameSpeed: 1.0, // 通常速度
-  ticksPerSecond: 1, // 1秒に1ティック
-  updateIntervals: {
-    resources: 1, // 毎ティック資源更新
-    villages: 1, // 毎ティック村更新
-    trade: 2, // 2ティックごとに交易
-    visuals: 1, // 毎ティック視覚更新
-  },
-};
-
-export const DEFAULT_GRAPHICS_CONFIG: GraphicsConfig = {
-  tileSize: 32, // 32ピクセル
-  mapSize: 50, // 50x50タイル
-  cameraSettings: {
-    zoomMin: 0.5,
-    zoomMax: 3.0,
-    zoomDefault: 1.0,
-    panSpeed: 200,
-  },
-  uiSettings: {
-    fontSize: 14,
-    panelOpacity: 0.8,
-    animationSpeed: 1.0,
-    showDebugInfo: false,
-  },
-};
-
-export const DEFAULT_GAMEPLAY_CONFIG: GameplayConfig = {
-  difficulty: "normal",
-  villageCount: 5,
-  initialResources: {
-    food: 80, // 50→80に増加
-    wood: 40, // 30→40に増加
-    ore: 25, // 20→25に増加
-  },
-  autoSave: true,
-  autoSaveInterval: 300, // 5分
-};
-
-/**
- * デフォルトゲーム設定
- */
-export const DEFAULT_GAME_SETTINGS: GameSettings = {
-  resources: DEFAULT_RESOURCE_CONFIG,
-  supplyDemand: DEFAULT_SUPPLY_DEMAND_CONFIG,
-  time: DEFAULT_TIME_CONFIG,
-  graphics: DEFAULT_GRAPHICS_CONFIG,
-  gameplay: DEFAULT_GAMEPLAY_CONFIG,
-};
-/**
-
  * 設定制約条件インターフェース
  */
 interface SettingsConstraints {
