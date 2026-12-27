@@ -27,6 +27,8 @@ describe("SupplyDemandBalancer", () => {
       shortageThreshold: 0.8,
       criticalThreshold: 0.3,
       baseStorageCapacity: 100,
+      townStorageCapacity: 300,
+      cityStorageCapacity: 800,
       storageCapacityPerBuilding: 20,
     };
 

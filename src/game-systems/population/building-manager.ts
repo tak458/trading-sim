@@ -8,6 +8,7 @@ import {
   type SupplyDemandConfig,
 } from "../../settings";
 import { EconomyErrorHandler } from "../economy/economy-error-handler";
+import { getStorageCapacity } from "../economy/storage-capacity";
 import type { GameTime } from "../shared-types";
 import type { Village } from "../world/village";
 
@@ -286,10 +287,11 @@ export class BuildingManager {
       village.economy.buildings.constructionQueue -= completedBuildings;
 
       // ストック容量を更新
-      village.economy.stock.capacity =
-        this.config.baseStorageCapacity +
-        village.economy.buildings.count *
-          this.config.storageCapacityPerBuilding;
+      village.economy.stock.capacity = getStorageCapacity(
+        village.population,
+        village.economy.buildings.count,
+        this.config,
+      );
 
       console.log(
         `村 (${village.x}, ${village.y}): ${completedBuildings}棟の建物が完成 (総建物数: ${village.economy.buildings.count})`,

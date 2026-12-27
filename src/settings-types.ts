@@ -48,7 +48,9 @@ export interface SupplyDemandConfig {
   criticalThreshold: number; // 危機判定閾値
 
   // ストック関連設定
-  baseStorageCapacity: number; // 基本ストック容量
+  baseStorageCapacity: number; // 村の基本ストック容量（資源ごと）
+  townStorageCapacity: number; // 町の基本ストック容量（資源ごと）
+  cityStorageCapacity: number; // 都市の基本ストック容量（資源ごと）
   storageCapacityPerBuilding: number; // 建物1つあたりの追加容量
 }
 

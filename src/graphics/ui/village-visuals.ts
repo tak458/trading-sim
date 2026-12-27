@@ -3,20 +3,14 @@
  * 人口や交通量から、描き方の種類を返す。描画は呼び出し側で行う。
  */
 
-/** 町になる人口 */
-export const TOWN_POPULATION = 10;
-/** 都市になる人口 */
-export const CITY_POPULATION = 30;
+import type { SettlementTier } from "../../game-systems/world/settlement";
 
-/** 集落の規模 */
-export type SettlementTier = "village" | "town" | "city";
-
-/** 人口から集落の規模を決める */
-export function getSettlementTier(population: number): SettlementTier {
-  if (population >= CITY_POPULATION) return "city";
-  if (population >= TOWN_POPULATION) return "town";
-  return "village";
-}
+export type { SettlementTier } from "../../game-systems/world/settlement";
+export {
+  CITY_POPULATION,
+  getSettlementTier,
+  TOWN_POPULATION,
+} from "../../game-systems/world/settlement";
 
 /** 規模の日本語名 */
 export function getSettlementLabel(tier: SettlementTier): string {

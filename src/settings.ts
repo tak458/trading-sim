@@ -104,6 +104,16 @@ const SUPPLY_DEMAND_CONSTRAINTS: Record<
     max: 500,
     recommended: { min: 80, max: 200 },
   },
+  townStorageCapacity: {
+    min: 50,
+    max: 2000,
+    recommended: { min: 200, max: 500 },
+  },
+  cityStorageCapacity: {
+    min: 50,
+    max: 5000,
+    recommended: { min: 500, max: 1500 },
+  },
   storageCapacityPerBuilding: {
     min: 5,
     max: 100,

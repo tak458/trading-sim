@@ -8,6 +8,7 @@ import {
   type SupplyDemandConfig,
 } from "../../settings";
 import { EconomyErrorHandler } from "../economy/economy-error-handler";
+import { getStorageCapacity } from "../economy/storage-capacity";
 import type {
   Consumption,
   Production,
@@ -344,8 +345,10 @@ export class VillageEconomyManager {
     village.economy.stock.ore = village.storage.ore;
 
     // ストック容量を建物数に基づいて計算
-    village.economy.stock.capacity =
-      this.config.baseStorageCapacity +
-      village.economy.buildings.count * this.config.storageCapacityPerBuilding;
+    village.economy.stock.capacity = getStorageCapacity(
+      village.population,
+      village.economy.buildings.count,
+      this.config,
+    );
   }
 }

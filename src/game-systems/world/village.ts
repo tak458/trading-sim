@@ -1,5 +1,6 @@
 import { getGlobalSettings } from "../../settings";
 import type { ResourceManager } from "../economy/resource-manager";
+import { getStorageCapacity } from "../economy/storage-capacity";
 import { SupplyDemandBalancer } from "../economy/supply-demand-balancer";
 import type { VillageEconomy } from "../economy/village-economy";
 import { FinalIntegrationSystem } from "../integration/final-integration-system";
@@ -175,6 +176,18 @@ async function initializeEconomyManagers(): Promise<EconomyManagers> {
     populationManager,
     buildingManager,
   };
+}
+
+/**
+ * 村のストック容量（資源1種類あたりの上限）
+ * 経済システムが未初期化でも、規模と建物数から計算する。
+ */
+export function getVillageCapacity(village: Village): number {
+  return getStorageCapacity(
+    village.population,
+    village.economy?.buildings.count ?? 0,
+    getGlobalSettings().supplyDemand,
+  );
 }
 
 /**
@@ -368,6 +381,12 @@ export async function updateVillages(
               ) {
                 continue; // クールダウン中はスキップ
               }
+              // ストックが上限なら採取しない（タイルの資源は減らさない）
+              const room = getVillageCapacity(v) - v.storage[resourceType];
+              if (room <= 0) {
+                continue;
+              }
+
               // 効率に基づいて採取量を決定
               const baseHarvestAmount = 1;
 
@@ -382,7 +401,7 @@ export async function updateVillages(
                 resourceManager?.harvestResource(
                   tile,
                   resourceType,
-                  adjustedHarvestAmount,
+                  Math.min(adjustedHarvestAmount, room),
                 ) ?? 0;
 
               // 村のストレージに追加
@@ -452,12 +471,18 @@ export async function updateVillages(
     const originalBWood = b.storage.wood;
     const originalAWood = a.storage.wood;
 
-    if (a.storage.food > b.storage.food + 5) {
+    if (
+      a.storage.food > b.storage.food + 5 &&
+      b.storage.food < getVillageCapacity(b)
+    ) {
       a.storage.food--;
       b.storage.food++;
       road.usage++;
     }
-    if (b.storage.wood > a.storage.wood + 5) {
+    if (
+      b.storage.wood > a.storage.wood + 5 &&
+      a.storage.wood < getVillageCapacity(a)
+    ) {
       b.storage.wood--;
       a.storage.wood++;
       road.usage++;

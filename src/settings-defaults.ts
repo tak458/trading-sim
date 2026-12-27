@@ -45,7 +45,9 @@ export const DEFAULT_SUPPLY_DEMAND_CONFIG: SupplyDemandConfig = {
   criticalThreshold: 0.3, // 消費量の0.3倍以下で危機
 
   // ストック関連
-  baseStorageCapacity: 100, // 基本容量100
+  baseStorageCapacity: 100, // 村の基本容量100
+  townStorageCapacity: 300, // 町の基本容量300
+  cityStorageCapacity: 800, // 都市の基本容量800
   storageCapacityPerBuilding: 20, // 建物1つにつき+20容量
 };
 

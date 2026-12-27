@@ -4,6 +4,7 @@ import type { Tile } from "@/game-systems/world/map";
 import type { Road } from "@/game-systems/world/trade";
 import {
   createVillages,
+  getVillageCapacity,
   updateVillages,
   type Village,
 } from "@/game-systems/world/village";
@@ -107,6 +108,29 @@ describe("村システム", () => {
       await updateVillages(map, villages, roads, resourceManager);
 
       expect(villages[0].storage.food).toBeGreaterThan(initialFood);
+    });
+
+    it("ストックが上限なら採取せず、タイルの資源も減らさない", async () => {
+      const capacity = getVillageCapacity(villages[0]);
+      villages[0].storage = { food: capacity, wood: capacity, ore: capacity };
+      const before = JSON.stringify(map.flat().map((t) => t.resources));
+
+      await updateVillages(map, villages, roads, resourceManager);
+
+      expect(villages[0].storage.wood).toBeLessThanOrEqual(capacity);
+      expect(villages[0].storage.ore).toBeLessThanOrEqual(capacity);
+      expect(JSON.stringify(map.flat().map((t) => t.resources))).toBe(before);
+    });
+
+    it("採取で上限を超えない", async () => {
+      const capacity = getVillageCapacity(villages[0]);
+      villages[0].storage = { food: 0, wood: capacity - 0.5, ore: 0 };
+
+      for (let i = 0; i < 5; i++) {
+        await updateVillages(map, villages, roads, resourceManager);
+      }
+
+      expect(villages[0].storage.wood).toBeLessThanOrEqual(capacity);
     });
 
     it("資源が豊富な時に人口が増加する", async () => {
