@@ -369,6 +369,8 @@ export class MapScene
   }
 
   updateMapVisuals(map: Tile[][], config: RenderConfig): void {
+    // 描画コマンドが積み上がらないよう、毎回消してから描き直す
+    this.mapGraphics?.clear();
     this.renderMapTiles(map, config);
     this.renderRoads(this.gameStateManager.getRoads(), config);
   }
