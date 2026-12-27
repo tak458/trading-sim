@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import { ResourceManager } from "@/game-systems/economy/resource-manager";
 import type { Tile } from "@/game-systems/world/map";
 import { drainTradeEvents, type Road } from "@/game-systems/world/trade";
-import { createVillages, updateVillages } from "@/game-systems/world/village";
+import {
+  createVillages,
+  updateVillages,
+  type Village,
+} from "@/game-systems/world/village";
 
 function createMap(): Tile[][] {
   return Array.from({ length: 5 }, () =>
@@ -44,5 +48,44 @@ describe("交易の記録", () => {
     expect(food?.event.forward).toBe(true);
     expect(food?.event.to).toBe(villages[1]);
     expect(road.pendingTrades).toHaveLength(0);
+  });
+});
+
+describe("3資源の交易", () => {
+  async function tradeOnce(setup: (a: Village, b: Village) => void) {
+    const map = createMap();
+    const villages = createVillages(map, 2);
+    setup(villages[0], villages[1]);
+    const road: Road = {
+      a: villages[0],
+      b: villages[1],
+      path: [
+        { x: villages[0].x, y: villages[0].y },
+        { x: villages[1].x, y: villages[1].y },
+      ],
+      usage: 0,
+      decay: 0,
+      pendingTrades: [],
+    };
+    await updateVillages(map, villages, [road], new ResourceManager());
+    return { villages, trades: drainTradeEvents([road]) };
+  }
+
+  it("鉱石も交易される", async () => {
+    const { trades } = await tradeOnce((a, b) => {
+      a.storage.ore = 100;
+      b.storage.ore = 0;
+    });
+    expect(trades.some((t) => t.event.resource === "ore")).toBe(true);
+  });
+
+  it("多いほうから少ないほうへ、どちら向きでも運ぶ", async () => {
+    const { villages, trades } = await tradeOnce((a, b) => {
+      a.storage.wood = 0;
+      b.storage.wood = 100;
+    });
+    const wood = trades.find((t) => t.event.resource === "wood");
+    expect(wood?.event.forward).toBe(false); // b から a へ
+    expect(wood?.event.to).toBe(villages[0]);
   });
 });

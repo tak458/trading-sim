@@ -19,3 +19,26 @@ export function getStorageCapacity(
         : config.baseStorageCapacity;
   return base + buildingCount * config.storageCapacityPerBuilding;
 }
+
+/** 1ティックに、村が資源1種類あたり採取できる量（人口に比例） */
+export function getHarvestBudget(
+  population: number,
+  config: SupplyDemandConfig,
+): number {
+  return population * config.harvestPerPerson;
+}
+
+/**
+ * 上限に近いストックを腐らせる
+ * 上限の spoilageStartRatio 倍を超えた分の spoilageRate が、1ティックで減る。
+ * @returns 腐った量
+ */
+export function spoilStock(
+  amount: number,
+  capacity: number,
+  config: SupplyDemandConfig,
+): number {
+  const threshold = capacity * config.spoilageStartRatio;
+  if (amount <= threshold) return 0;
+  return (amount - threshold) * config.spoilageRate;
+}

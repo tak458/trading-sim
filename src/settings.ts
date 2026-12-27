@@ -114,6 +114,21 @@ const SUPPLY_DEMAND_CONSTRAINTS: Record<
     max: 5000,
     recommended: { min: 500, max: 1500 },
   },
+  harvestPerPerson: {
+    min: 0.05,
+    max: 2,
+    recommended: { min: 0.2, max: 0.5 },
+  },
+  spoilageStartRatio: {
+    min: 0.1,
+    max: 1,
+    recommended: { min: 0.6, max: 0.9 },
+  },
+  spoilageRate: {
+    min: 0,
+    max: 0.5,
+    recommended: { min: 0.005, max: 0.05 },
+  },
   storageCapacityPerBuilding: {
     min: 5,
     max: 100,

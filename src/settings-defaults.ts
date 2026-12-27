@@ -49,6 +49,11 @@ export const DEFAULT_SUPPLY_DEMAND_CONFIG: SupplyDemandConfig = {
   townStorageCapacity: 300, // 町の基本容量300
   cityStorageCapacity: 800, // 都市の基本容量800
   storageCapacityPerBuilding: 20, // 建物1つにつき+20容量
+
+  // 採取と保管
+  harvestPerPerson: 0.3, // 1人1ティックに0.3（食料の消費0.2の1.5倍）
+  spoilageStartRatio: 0.5, // 上限の5割を超えた分が腐る
+  spoilageRate: 0.05, // 超えた分の5%が1ティックに腐る
 };
 
 export const DEFAULT_TIME_CONFIG: TimeConfig = {

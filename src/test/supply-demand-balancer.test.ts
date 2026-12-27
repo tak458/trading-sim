@@ -29,6 +29,9 @@ describe("SupplyDemandBalancer", () => {
       baseStorageCapacity: 100,
       townStorageCapacity: 300,
       cityStorageCapacity: 800,
+      harvestPerPerson: 0.3,
+      spoilageStartRatio: 0.5,
+      spoilageRate: 0.05,
       storageCapacityPerBuilding: 20,
     };
 

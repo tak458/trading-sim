@@ -8,7 +8,10 @@ import {
 } from "../../game-systems/integration/game-state-manager";
 import type { Tile } from "../../game-systems/world/map";
 import type { Road } from "../../game-systems/world/trade";
-import { drainTradeEvents } from "../../game-systems/world/trade";
+import {
+  drainTradeEvents,
+  type TradeResource,
+} from "../../game-systems/world/trade";
 import type { Village } from "../../game-systems/world/village";
 import type {
   CameraController,
@@ -333,7 +336,7 @@ export class MapScene
     // 同じ村・同じ資源の分は1つの文字にまとめる
     const received = new Map<
       string,
-      { x: number; y: number; resource: "food" | "wood"; amount: number }
+      { x: number; y: number; resource: TradeResource; amount: number }
     >();
 
     for (const { road, event } of trades) {
@@ -386,7 +389,7 @@ export class MapScene
       const row = rows.get(villageKey) ?? 0;
       rows.set(villageKey, row + 1);
       const style = TRADE_STYLE[item.resource];
-      const color = item.resource === "food" ? UI_COLORS.food : UI_COLORS.wood;
+      const color = UI_COLORS[item.resource];
       const text = this.add.text(
         item.x * TILE_SIZE + half,
         item.y * TILE_SIZE + TILE_SIZE + 2 + row * 7,

@@ -286,6 +286,8 @@ describe("村システム", () => {
           }
         }
 
+        // 採取量の上限（人口に比例）に当たらないよう、人口を多くしておく
+        villages[0].population = 100;
         villages[0].storage = { food: 0, wood: 0, ore: 0 };
         villages[0].economy.stock = { food: 0, wood: 0, ore: 0, capacity: 100 };
         await updateVillages(map, villages, roads, resourceManager);

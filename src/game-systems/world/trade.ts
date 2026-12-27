@@ -7,7 +7,14 @@ const ROAD_COST = 0.1; // 道そのもののコスト
 const NEAR_ROAD_BONUS = 0.2; // 道に隣接している場合の割引（例: land=1 → 0.8）
 
 /** 交易で動いた資源 */
-export type TradeResource = "food" | "wood";
+export type TradeResource = "food" | "wood" | "ore";
+
+/** 交易する資源の一覧 */
+export const TRADE_RESOURCES: readonly TradeResource[] = [
+  "food",
+  "wood",
+  "ore",
+];
 
 /** 1回の交易（表示側が受け取って演出に使う） */
 export interface TradeEvent {

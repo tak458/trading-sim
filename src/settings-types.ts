@@ -52,6 +52,11 @@ export interface SupplyDemandConfig {
   townStorageCapacity: number; // 町の基本ストック容量（資源ごと）
   cityStorageCapacity: number; // 都市の基本ストック容量（資源ごと）
   storageCapacityPerBuilding: number; // 建物1つあたりの追加容量
+
+  // 採取と保管
+  harvestPerPerson: number; // 1人が1ティックに採取できる量（資源ごと）
+  spoilageStartRatio: number; // この割合（上限に対して）を超えた分が腐り始める
+  spoilageRate: number; // 超えた分が1ティックに腐る割合
 }
 
 /**

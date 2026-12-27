@@ -1,6 +1,10 @@
 import { getGlobalSettings } from "../../settings";
 import type { ResourceManager } from "../economy/resource-manager";
-import { getStorageCapacity } from "../economy/storage-capacity";
+import {
+  getHarvestBudget,
+  getStorageCapacity,
+  spoilStock,
+} from "../economy/storage-capacity";
 import { SupplyDemandBalancer } from "../economy/supply-demand-balancer";
 import type { VillageEconomy } from "../economy/village-economy";
 import { FinalIntegrationSystem } from "../integration/final-integration-system";
@@ -10,7 +14,7 @@ import { BuildingManager } from "../population/building-manager";
 import { PopulationManager } from "../population/population-manager";
 import type { GameTime } from "../shared-types";
 import type { Tile } from "./map";
-import { type Road, recordTrade } from "./trade";
+import { type Road, recordTrade, TRADE_RESOURCES } from "./trade";
 
 export interface Village {
   x: number;
@@ -362,59 +366,92 @@ export async function updateVillages(
 
     // 実際の資源収集（ResourceManagerを使用）
     // 効率に基づいて採取量を調整
+    // 採取量は人口に比例する（人口が多い村ほど多く採れる）
+    const supplyDemandConfig = getGlobalSettings().supplyDemand;
+    const harvestBudget = {
+      food: getHarvestBudget(v.population, supplyDemandConfig),
+      wood: getHarvestBudget(v.population, supplyDemandConfig),
+      ore: getHarvestBudget(v.population, supplyDemandConfig),
+    };
+
+    // 村に近いタイルから順に採取する
+    const tilesInRange: { tile: Tile; distance: number }[] = [];
     for (let dy = -radius; dy <= radius; dy++) {
       for (let dx = -radius; dx <= radius; dx++) {
-        const tx = v.x + dx,
-          ty = v.y + dy;
-        if (map[ty] && map[ty][tx]) {
-          const tile = map[ty][tx];
+        const row = map[v.y + dy];
+        if (row?.[v.x + dx]) {
+          tilesInRange.push({
+            tile: row[v.x + dx],
+            distance: Math.hypot(dx, dy),
+          });
+        }
+      }
+    }
+    tilesInRange.sort((p, q) => p.distance - q.distance);
 
-          // 優先順位に基づいて資源を採取（要件4.4）
-          // 利用可能な資源から優先的に採取し、採取量も優先度に応じて調整
-          for (let i = 0; i < resourcePriority.length; i++) {
-            const resourceType = resourcePriority[i];
-            if (tile.resources[resourceType] > 0) {
-              // 時間ベースの採取クールダウンをチェック
-              if (
-                timeManager &&
-                !timeManager.isHarvestCooldownExpired(tile.lastHarvestTime)
-              ) {
-                continue; // クールダウン中はスキップ
-              }
-              // ストックが上限なら採取しない（タイルの資源は減らさない）
-              const room = getVillageCapacity(v) - v.storage[resourceType];
-              if (room <= 0) {
-                continue;
-              }
+    for (const { tile } of tilesInRange) {
+      // 優先順位に基づいて資源を採取（要件4.4）
+      // 利用可能な資源から優先的に採取し、採取量も優先度に応じて調整
+      for (let i = 0; i < resourcePriority.length; i++) {
+        const resourceType = resourcePriority[i];
+        if (tile.resources[resourceType] > 0) {
+          // 時間ベースの採取クールダウンをチェック
+          if (
+            timeManager &&
+            !timeManager.isHarvestCooldownExpired(tile.lastHarvestTime)
+          ) {
+            continue; // クールダウン中はスキップ
+          }
+          // ストックが上限か、今日の採取量を使い切ったなら採取しない
+          // （タイルの資源は減らさない）
+          const room = Math.min(
+            getVillageCapacity(v) - v.storage[resourceType],
+            harvestBudget[resourceType],
+          );
+          if (room <= 0) {
+            continue;
+          }
 
-              // 効率に基づいて採取量を決定
-              const baseHarvestAmount = 1;
+          // 効率に基づいて採取量を決定
+          const baseHarvestAmount = 1;
 
-              // 優先度に基づく採取量の調整（最優先は100%、次は75%、最後は50%）
-              const priorityMultiplier = 1 - i * 0.25;
-              const adjustedHarvestAmount = Math.max(
-                0.1,
-                baseHarvestAmount * resourceEfficiency * priorityMultiplier,
-              );
+          // 優先度に基づく採取量の調整（最優先は100%、次は75%、最後は50%）
+          const priorityMultiplier = 1 - i * 0.25;
+          const adjustedHarvestAmount = Math.max(
+            0.1,
+            baseHarvestAmount * resourceEfficiency * priorityMultiplier,
+          );
 
-              const harvested =
-                resourceManager?.harvestResource(
-                  tile,
-                  resourceType,
-                  Math.min(adjustedHarvestAmount, room),
-                ) ?? 0;
+          const harvested =
+            resourceManager?.harvestResource(
+              tile,
+              resourceType,
+              Math.min(adjustedHarvestAmount, room),
+            ) ?? 0;
 
-              // 村のストレージに追加
-              v.storage[resourceType] += harvested;
-              totalCollected[resourceType] += harvested;
+          // 村のストレージに追加
+          harvestBudget[resourceType] -= harvested;
+          v.storage[resourceType] += harvested;
+          totalCollected[resourceType] += harvested;
 
-              // 経済システムのストック情報を同期（要件 1.2, 1.3）
-              if (v.economy && v.economy.stock) {
-                v.economy.stock[resourceType] = v.storage[resourceType];
-              }
-            }
+          // 経済システムのストック情報を同期（要件 1.2, 1.3）
+          if (v.economy && v.economy.stock) {
+            v.economy.stock[resourceType] = v.storage[resourceType];
           }
         }
+      }
+    }
+
+    // 上限に近いストックは少しずつ腐る
+    const capacityNow = getVillageCapacity(v);
+    for (const resourceType of ["food", "wood", "ore"] as const) {
+      v.storage[resourceType] = Math.max(
+        0,
+        v.storage[resourceType] -
+          spoilStock(v.storage[resourceType], capacityNow, supplyDemandConfig),
+      );
+      if (v.economy?.stock) {
+        v.economy.stock[resourceType] = v.storage[resourceType];
       }
     }
 
@@ -460,58 +497,41 @@ export async function updateVillages(
     }
   }
 
-  // 簡易交易（既存システムとの連携を確保）
+  // 簡易交易: 食料・木・鉱石を、多い村から少ない村へ1つずつ運ぶ
   for (const road of roads) {
-    const a = road.a,
-      b = road.b;
+    const a = road.a;
+    const b = road.b;
+
+    for (const resource of TRADE_RESOURCES) {
+      // 多いほうから少ないほうへ運ぶ（差が5以内なら運ばない）
+      const fromA = a.storage[resource] > b.storage[resource];
+      const from = fromA ? a : b;
+      const to = fromA ? b : a;
+      if (
+        from.storage[resource] <= to.storage[resource] + 5 ||
+        to.storage[resource] >= getVillageCapacity(to)
+      ) {
+        continue;
+      }
+
+      from.storage[resource]--;
+      to.storage[resource]++;
+      road.usage++;
+      recordTrade(road, {
+        resource,
+        amount: 1,
+        forward: fromA,
+        to,
+      });
+    }
 
     // 交易後にストック情報を同期
-    const originalAFood = a.storage.food;
-    const originalBFood = b.storage.food;
-    const originalBWood = b.storage.wood;
-    const originalAWood = a.storage.wood;
-
-    if (
-      a.storage.food > b.storage.food + 5 &&
-      b.storage.food < getVillageCapacity(b)
-    ) {
-      a.storage.food--;
-      b.storage.food++;
-      road.usage++;
-      recordTrade(road, {
-        resource: "food",
-        amount: 1,
-        forward: true,
-        to: b,
-      });
-    }
-    if (
-      b.storage.wood > a.storage.wood + 5 &&
-      a.storage.wood < getVillageCapacity(a)
-    ) {
-      b.storage.wood--;
-      a.storage.wood++;
-      road.usage++;
-      recordTrade(road, {
-        resource: "wood",
-        amount: 1,
-        forward: false,
-        to: a,
-      });
-    }
-
-    // 交易が発生した場合、経済システムのストック情報を同期
-    if (a.storage.food !== originalAFood && a.economy && a.economy.stock) {
-      a.economy.stock.food = a.storage.food;
-    }
-    if (b.storage.food !== originalBFood && b.economy && b.economy.stock) {
-      b.economy.stock.food = b.storage.food;
-    }
-    if (b.storage.wood !== originalBWood && b.economy && b.economy.stock) {
-      b.economy.stock.wood = b.storage.wood;
-    }
-    if (a.storage.wood !== originalAWood && a.economy && a.economy.stock) {
-      a.economy.stock.wood = a.storage.wood;
+    for (const village of [a, b]) {
+      if (village.economy?.stock) {
+        for (const resource of TRADE_RESOURCES) {
+          village.economy.stock[resource] = village.storage[resource];
+        }
+      }
     }
   }
 }

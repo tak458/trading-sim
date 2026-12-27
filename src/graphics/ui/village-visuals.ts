@@ -41,6 +41,7 @@ export function getRoadStyle(usage: number): RoadStyle {
 export const TRADE_STYLE = {
   food: { color: 0xa8e063, label: "食料" },
   wood: { color: 0xd9a066, label: "木" },
+  ore: { color: 0xc8d0da, label: "鉱石" },
 } as const;
 
 /**
