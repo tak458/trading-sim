@@ -33,8 +33,12 @@ src/
 │   │   ├── map-scene.ts           # メインゲームビュー
 │   │   └── ui-scene.ts            # ユーザーインターフェースオーバーレイ
 │   └── ui/                        # UIコンポーネント
-│       ├── village-status-ui.ts   # 村情報表示
-│       └── resource-config-ui.ts  # 資源設定インターフェース
+│       ├── theme.ts               # UIの色・フォント・パネルとボタンの描画
+│       ├── ui-widgets.ts          # 共通ボタン
+│       ├── village-visuals.ts     # 集落の規模と道の見た目の規則
+│       ├── village-detail-ui.ts   # 選んだ村の詳細パネル
+│       ├── village-status-ui.ts   # 資源が足りない村の一覧
+│       └── tile-info-ui.ts        # タイル情報パネル（左下）
 └── test/                          # 包括的テストスイート
     ├── setup.ts                   # テスト環境セットアップ
     └── (各種テストファイル)       # ユニット、統合、システムテスト

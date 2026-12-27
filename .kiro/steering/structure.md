@@ -41,8 +41,12 @@ src/
 │   │   ├── map-scene.ts           # Main game view
 │   │   └── ui-scene.ts            # User interface overlay
 │   └── ui/                        # UI components
-│       ├── village-status-ui.ts   # Village information display
-│       └── resource-config-ui.ts  # Resource configuration interface
+│       ├── theme.ts               # UI colors, fonts, panel/button drawing
+│       ├── ui-widgets.ts          # Shared button widget
+│       ├── village-visuals.ts     # Settlement tier and road style rules
+│       ├── village-detail-ui.ts   # Selected village panel
+│       ├── village-status-ui.ts   # Village shortage list
+│       └── tile-info-ui.ts        # Tile resource panel (bottom left)
 └── test/                          # Comprehensive test suite
     ├── setup.ts                   # Test environment setup
     └── (various test files)       # Unit, integration, and system tests
