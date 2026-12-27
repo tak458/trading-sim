@@ -10,6 +10,11 @@ import type {
 } from "../../game-systems/economy/supply-demand-balancer";
 import type { SupplyDemandLevel } from "../../game-systems/economy/village-economy";
 import type { Village } from "../../game-systems/world/village";
+import { createTextStyle, drawPanel, FONT_SIZE, UI_COLORS } from "./theme";
+import { getSettlementLabel, getSettlementTier } from "./village-visuals";
+
+/** 一度に表示する村の最大数 */
+const MAX_VILLAGES = 4;
 
 /**
  * 村の資源不足情報を表示するインターフェース
@@ -50,8 +55,8 @@ export class VillageStatusUI {
   private updateInterval: number = 1000; // 1秒間隔で更新
 
   // 画面サイズ
-  private panelWidth: number = 400;
-  private panelHeight: number = 300;
+  private panelWidth: number = 340;
+  private panelHeight: number = 360;
   private panelX: number = 10;
   private panelY: number = 250;
 
@@ -72,43 +77,27 @@ export class VillageStatusUI {
 
     // 背景を作成
     this.statusBackground = this.scene.add.graphics();
-    this.statusBackground.fillStyle(0x000000, 0.85);
-    this.statusBackground.fillRoundedRect(
-      0,
-      0,
-      this.panelWidth,
-      this.panelHeight,
-      8,
-    );
-    this.statusBackground.lineStyle(2, 0x666666, 1.0);
-    this.statusBackground.strokeRoundedRect(
-      0,
-      0,
-      this.panelWidth,
-      this.panelHeight,
-      8,
-    );
+    drawPanel(this.statusBackground, this.panelWidth, this.panelHeight);
     this.statusPanel.add(this.statusBackground);
 
     // タイトルを作成
-    this.statusTitle = this.scene.add.text(15, 15, "Village Resource Status", {
-      fontSize: "16px",
-      fontFamily: "Arial",
-      color: "#ffffff",
-      fontStyle: "bold",
-    });
+    this.statusTitle = this.scene.add.text(
+      16,
+      12,
+      "資源が足りない村",
+      createTextStyle(FONT_SIZE.title, UI_COLORS.accent, { bold: true }),
+    );
     this.statusPanel.add(this.statusTitle);
 
     // スクロール可能なコンテナを作成
-    this.scrollContainer = this.scene.add.container(15, 45);
+    this.scrollContainer = this.scene.add.container(16, 46);
     this.statusPanel.add(this.scrollContainer);
 
     // 状態表示テキストを作成
-    this.statusText = this.scene.add.text(0, 0, "Loading village status...", {
-      fontSize: "12px",
-      fontFamily: "Arial",
-      color: "#ffffff",
-      wordWrap: { width: this.panelWidth - 30 },
+    this.statusText = this.scene.add.text(0, 0, "読み込み中...", {
+      ...createTextStyle(FONT_SIZE.small, UI_COLORS.text, {
+        wrapWidth: this.panelWidth - 32,
+      }),
       lineSpacing: 2,
     });
     this.scrollContainer.add(this.statusText);
@@ -173,7 +162,7 @@ export class VillageStatusUI {
     } catch (error) {
       console.error("村の資源状況更新でエラー:", error);
       if (this.statusText) {
-        this.statusText.setText("Error updating village status");
+        this.statusText.setText("村の状態を更新できませんでした");
       }
     }
   }
@@ -267,10 +256,8 @@ export class VillageStatusUI {
 
     if (shortageInfoList.length === 0) {
       // 不足がない場合
-      this.statusText.setText(
-        "All villages have adequate resources.\nNo shortages detected.",
-      );
-      this.statusText.setColor("#00ff00");
+      this.statusText.setText("すべての村で資源が足りています。");
+      this.statusText.setColor(UI_COLORS.good);
       return;
     }
 
@@ -288,102 +275,90 @@ export class VillageStatusUI {
       (info) => info.criticalLevel === "minor",
     ).length;
 
-    displayLines.push(`Resource Shortage Summary:`);
     displayLines.push(
-      `Critical: ${criticalVillages} | Major: ${majorVillages} | Minor: ${minorVillages}`,
+      `危機 ${criticalVillages} / 重大 ${majorVillages} / 軽微 ${minorVillages}`,
     );
     displayLines.push("");
 
-    // 各村の詳細情報
-    for (let i = 0; i < Math.min(shortageInfoList.length, 8); i++) {
-      // 最大8村まで表示
+    // 各村の詳細情報（多いと画面からはみ出すので上位だけ）
+    for (let i = 0; i < Math.min(shortageInfoList.length, MAX_VILLAGES); i++) {
       const info = shortageInfoList[i];
       const village = info.village;
-
-      // 村の基本情報
-      const criticalIcon = this.getCriticalLevelIcon(info.criticalLevel);
-      displayLines.push(
-        `${criticalIcon} Village (${village.x}, ${village.y}) Pop: ${village.population}`,
+      const tierName = getSettlementLabel(
+        getSettlementTier(village.population),
       );
 
-      // 不足資源の詳細
-      for (const shortage of info.shortageResources) {
-        const resourceIcon = this.getResourceIcon(shortage.resourceType);
-        const levelColor = this.getLevelIndicator(shortage.level);
-        const stockInfo =
-          shortage.stockDays === Infinity
-            ? "No consumption"
-            : `${shortage.stockDays.toFixed(1)} days`;
+      displayLines.push(
+        `${this.getCriticalLevelIcon(info.criticalLevel)} ${tierName} (${village.x}, ${village.y}) 人口 ${village.population}`,
+      );
 
-        displayLines.push(
-          `  ${resourceIcon} ${shortage.resourceType.toUpperCase()} ${levelColor} (${stockInfo})`,
-        );
-        displayLines.push(
-          `    Prod: ${shortage.production.toFixed(1)} | Cons: ${shortage.consumption.toFixed(1)}`,
-        );
-      }
+      // 不足資源は1行にまとめる
+      const parts = info.shortageResources.map((shortage) => {
+        const name = this.getResourceName(shortage.resourceType);
+        const level = this.getLevelIndicator(shortage.level);
+        return shortage.stockDays === Infinity
+          ? `${name} ${level}`
+          : `${name} ${level}(あと${shortage.stockDays.toFixed(1)}日)`;
+      });
+      displayLines.push(`  ${parts.join(" / ")}`);
       displayLines.push("");
     }
 
     // 表示しきれない村がある場合
-    if (shortageInfoList.length > 8) {
+    if (shortageInfoList.length > MAX_VILLAGES) {
       displayLines.push(
-        `... and ${shortageInfoList.length - 8} more villages with shortages`,
+        `ほか ${shortageInfoList.length - MAX_VILLAGES} か所で不足`,
       );
     }
-
-    // 最終更新時刻
-    const now = new Date();
-    displayLines.push(`Last updated: ${now.toLocaleTimeString()}`);
 
     // テキストを設定
     this.statusText.setText(displayLines.join("\n"));
 
     // 全体の危機レベルに応じて色を設定
     if (criticalVillages > 0) {
-      this.statusText.setColor("#ff4444"); // 赤色（危機的）
+      this.statusText.setColor(UI_COLORS.danger);
     } else if (majorVillages > 0) {
-      this.statusText.setColor("#ffaa00"); // オレンジ色（重大）
+      this.statusText.setColor(UI_COLORS.warn);
     } else {
-      this.statusText.setColor("#ffff44"); // 黄色（軽微）
+      this.statusText.setColor(UI_COLORS.accent);
     }
   }
 
   /**
-   * 危機レベルのアイコンを取得
+   * 危機レベルの印を取得（絵文字は環境によって表示できないので文字にする）
    * @param level 危機レベル
-   * @returns アイコン文字列
+   * @returns 印の文字列
    */
   private getCriticalLevelIcon(
     level: VillageShortageInfo["criticalLevel"],
   ): string {
     switch (level) {
       case "critical":
-        return "🔴";
+        return "【危機】";
       case "major":
-        return "🟠";
+        return "【重大】";
       case "minor":
-        return "🟡";
+        return "【軽微】";
       default:
-        return "🟢";
+        return "【安定】";
     }
   }
 
   /**
-   * 資源タイプのアイコンを取得
+   * 資源タイプの日本語名を取得
    * @param resourceType 資源タイプ
-   * @returns アイコン文字列
+   * @returns 日本語名
    */
-  private getResourceIcon(resourceType: ResourceType): string {
+  private getResourceName(resourceType: ResourceType): string {
     switch (resourceType) {
       case "food":
-        return "🌾";
+        return "食料";
       case "wood":
-        return "🪵";
+        return "木材";
       case "ore":
-        return "⛏️";
+        return "鉱石";
       default:
-        return "❓";
+        return "不明";
     }
   }
 
@@ -395,15 +370,15 @@ export class VillageStatusUI {
   private getLevelIndicator(level: SupplyDemandLevel): string {
     switch (level) {
       case "critical":
-        return "[CRITICAL]";
+        return "危機";
       case "shortage":
-        return "[SHORT]";
+        return "不足";
       case "balanced":
-        return "[OK]";
+        return "安定";
       case "surplus":
-        return "[SURPLUS]";
+        return "余裕";
       default:
-        return "[UNKNOWN]";
+        return "不明";
     }
   }
 
@@ -430,15 +405,11 @@ export class VillageStatusUI {
     this.panelHeight = height;
 
     if (this.statusBackground) {
-      this.statusBackground.clear();
-      this.statusBackground.fillStyle(0x000000, 0.85);
-      this.statusBackground.fillRoundedRect(0, 0, width, height, 8);
-      this.statusBackground.lineStyle(2, 0x666666, 1.0);
-      this.statusBackground.strokeRoundedRect(0, 0, width, height, 8);
+      drawPanel(this.statusBackground, width, height);
     }
 
     if (this.statusText) {
-      this.statusText.setWordWrapWidth(width - 30);
+      this.statusText.setWordWrapWidth(width - 32);
     }
   }
 

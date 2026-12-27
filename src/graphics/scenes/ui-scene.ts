@@ -3,6 +3,9 @@ import Phaser from "phaser";
 import { SupplyDemandBalancer } from "../../game-systems/economy/supply-demand-balancer";
 import type { Tile } from "../../game-systems/world/map";
 import { getEconomyManagers } from "../../game-systems/world/village";
+import { createTextStyle, drawPanel, FONT_SIZE, UI_COLORS } from "../ui/theme";
+import { createButton, type UIButton } from "../ui/ui-widgets";
+import { VillageDetailUI } from "../ui/village-detail-ui";
 import { VillageStatusUI } from "../ui/village-status-ui";
 import type { MapScene } from "./map-scene";
 
@@ -13,6 +16,41 @@ interface DivineUIState {
   adjustmentMode: "increase" | "decrease" | "set";
   selectedResource: keyof Tile["resources"] | "all";
 }
+
+/** 上バーの高さ */
+const TOP_BAR_HEIGHT = 48;
+/** 上バーの下に置くパネルの上端 */
+const PANEL_TOP = TOP_BAR_HEIGHT + 8;
+/** パネル同士のすき間 */
+const PANEL_GAP = 8;
+/** 神の力パネルの大きさ */
+const DIVINE_WIDTH = 240;
+const DIVINE_HEIGHT = 400;
+/** 操作説明パネルの大きさ */
+const HELP_WIDTH = 480;
+/** 選べるゲーム速度 */
+const SPEED_STEPS = [0.5, 1, 2, 5, 10];
+/** 上バーの数値を更新する間隔（ミリ秒） */
+const TOP_BAR_UPDATE_INTERVAL = 250;
+/** 村の詳細を更新する間隔（ミリ秒） */
+const VILLAGE_DETAIL_UPDATE_INTERVAL = 500;
+
+/** 操作説明の内容 */
+const HELP_LINES = [
+  "村をクリック: 村の詳細",
+  "R: 資源を集める範囲の表示",
+  "D: 神の力（資源を増減）",
+  "I: 資源の詳細パネル",
+  "V: 資源が足りない村の一覧",
+  "T: 時間の詳細",
+  "P: 動作の重さ（FPSなど）",
+  "上バーの − ＋: ゲーム速度",
+  "マウスホイール: ズーム",
+  "= / Shift + -: ズームイン / アウト",
+  "中ボタンのドラッグ: 画面の移動",
+  "Z: 視点をもとに戻す",
+  "H: この説明の表示 / 非表示",
+];
 
 export class UIScene extends Phaser.Scene {
   // Screen dimensions
@@ -34,19 +72,41 @@ export class UIScene extends Phaser.Scene {
     isDetailedMode: false,
   };
 
-  // UI要素
-  titleText?: Phaser.GameObjects.Text;
-  instructionTexts: Phaser.GameObjects.Text[] = [];
-  uiContainer?: Phaser.GameObjects.Container;
+  // 上バー
+  topBar?: Phaser.GameObjects.Container;
+  topBarBackground?: Phaser.GameObjects.Graphics;
+  topBarRight?: Phaser.GameObjects.Container;
+  timeText?: Phaser.GameObjects.Text;
+  speedText?: Phaser.GameObjects.Text;
+  resourceTexts: Phaser.GameObjects.Text[] = [];
+  divineButton?: UIButton;
+  statusButton?: UIButton;
+  helpButton?: UIButton;
+  lastTopBarUpdateTime: number = 0;
+
+  // 操作説明
+  helpPanel?: Phaser.GameObjects.Container;
+
+  // 村の詳細
+  villageDetailUI?: VillageDetailUI;
+  selectedVillage: { x: number; y: number } | null = null;
+  lastVillageDetailUpdateTime: number = 0;
 
   // UI Elements
   divineUI?: Phaser.GameObjects.Container;
+  divineStatusText?: Phaser.GameObjects.Text;
   tileInfoText?: Phaser.GameObjects.Text;
+  divineModeButtons: Partial<
+    Record<DivineUIState["adjustmentMode"], UIButton>
+  > = {};
+  divineResourceButtons: Partial<
+    Record<DivineUIState["selectedResource"], UIButton>
+  > = {};
 
   // Resource Information UI Elements
   resourceInfoPanel?: Phaser.GameObjects.Container;
   resourceInfoText?: Phaser.GameObjects.Text;
-  resourceInfoBackground?: Phaser.GameObjects.Graphics;
+  resourceInfoModeText?: Phaser.GameObjects.Text;
 
   // Performance Monitoring
   performanceMonitor?: Phaser.GameObjects.Container;
@@ -79,69 +139,46 @@ export class UIScene extends Phaser.Scene {
     this.screenWidth = this.cameras.main.width;
     this.screenHeight = this.cameras.main.height;
 
-    // 固定UI用のコンテナを作成
-    this.uiContainer = this.add.container(0, 0);
-    this.uiContainer.setDepth(1000); // 最前面に表示
-    this.uiContainer.setScrollFactor(0); // カメラの影響を受けない
-
-    // タイトル表示
-    this.titleText = this.add.text(10, 10, "Trading Simulation", {
-      fontSize: "16px",
-      fontFamily: "Arial",
-      color: "#ffffff",
-      backgroundColor: "#000000",
-      padding: { x: 4, y: 2 },
-    });
-    this.uiContainer.add(this.titleText);
-
-    // 操作説明
-    const instructions = [
-      "Press 'R' to toggle collection ranges",
-      "Press 'D' to toggle divine intervention mode",
-      "Press 'I' to toggle detailed resource info",
-      "Press 'P' to toggle performance monitor",
-      "Press 'T' to toggle time display",
-      "Press 'V' to toggle village status",
-      "Press '+/-' to change game speed",
-      "Mouse wheel: Zoom at cursor, Middle click + drag: Pan",
-      "Press '=' to zoom in, Shift+'-' to zoom out",
-      "Press 'Z' to reset camera to center",
-      "Press 'H' to toggle this help",
-    ];
-
-    instructions.forEach((text, index) => {
-      const instructionText = this.add.text(10, 35 + index * 20, text, {
-        fontSize: "12px",
-        fontFamily: "Arial",
-        color: "#ffffff",
-        backgroundColor: "#000000",
-        padding: { x: 4, y: 2 },
-      });
-      this.uiContainer?.add(instructionText);
-      this.instructionTexts.push(instructionText);
-    });
-
     // UI作成
+    this.createTopBar();
+    this.createHelpPanel();
     this.createDivineUI();
     this.createResourceInfoUI();
     this.createPerformanceMonitorUI();
     this.createTimeDisplayUI();
     this.createVillageStatusUI();
+    this.villageDetailUI = new VillageDetailUI(this, 10, PANEL_TOP);
 
     // 入力設定
     this.setupInput();
 
     // リサイズイベントを設定
     this.scale.on("resize", this.handleResize, this);
-
-    // 初期状態では操作説明を表示
-    this.showInstructions(true);
   }
 
   update() {
     const updateStartTime = performance.now();
 
     try {
+      // 上バーの数値を更新
+      if (
+        updateStartTime - this.lastTopBarUpdateTime >
+        TOP_BAR_UPDATE_INTERVAL
+      ) {
+        this.lastTopBarUpdateTime = updateStartTime;
+        this.updateTopBar();
+      }
+
+      // 村の詳細を更新
+      if (
+        this.selectedVillage &&
+        updateStartTime - this.lastVillageDetailUpdateTime >
+          VILLAGE_DETAIL_UPDATE_INTERVAL
+      ) {
+        this.lastVillageDetailUpdateTime = updateStartTime;
+        this.refreshVillageDetail();
+      }
+
       // UI更新
       if (this.showTimeDisplay) {
         this.updateTimeDisplayUI();
@@ -178,20 +215,262 @@ export class UIScene extends Phaser.Scene {
   }
 
   /**
+   * 画面上の点がUIパネルの上にあるか（マップへのクリックと区別するため）
+   */
+  isPointerOverUI(x: number, y: number): boolean {
+    if (y < TOP_BAR_HEIGHT) return true;
+    if (this.villageDetailUI?.contains(x, y)) return true;
+    if (this.divineUI?.visible) {
+      const left = this.screenWidth - DIVINE_WIDTH - 10;
+      if (
+        x >= left &&
+        x <= left + DIVINE_WIDTH &&
+        y >= PANEL_TOP &&
+        y <= PANEL_TOP + DIVINE_HEIGHT
+      ) {
+        return true;
+      }
+    }
+    if (this.helpPanel?.visible) return true;
+    return false;
+  }
+
+  /**
+   * 上バーを作る（経過時間、速度、資源の合計、各パネルのボタン）
+   */
+  createTopBar(): void {
+    this.topBar = this.add.container(0, 0);
+    this.topBar.setDepth(1000);
+    this.topBar.setScrollFactor(0);
+
+    this.topBarBackground = this.add.graphics();
+    this.drawTopBarBackground();
+    this.topBar.add(this.topBarBackground);
+
+    // 経過時間
+    this.timeText = this.add.text(
+      14,
+      12,
+      "経過 00:00",
+      createTextStyle(FONT_SIZE.normal, UI_COLORS.accent, { bold: true }),
+    );
+    this.topBar.add(this.timeText);
+
+    // 速度
+    this.topBar.add(
+      this.add.text(
+        150,
+        12,
+        "速度",
+        createTextStyle(FONT_SIZE.normal, UI_COLORS.textDim),
+      ),
+    );
+    this.topBar.add(
+      createButton(this, 196, 8, 32, 32, "-", () => this.changeSpeed(-1))
+        .container,
+    );
+    this.speedText = this.add
+      .text(
+        262,
+        24,
+        "×1.0",
+        createTextStyle(FONT_SIZE.normal, UI_COLORS.text, { bold: true }),
+      )
+      .setOrigin(0.5);
+    this.topBar.add(this.speedText);
+    this.topBar.add(
+      createButton(this, 296, 8, 32, 32, "+", () => this.changeSpeed(1))
+        .container,
+    );
+
+    // 資源の合計
+    const resourceNames = [
+      { name: "食料", color: UI_COLORS.food },
+      { name: "木材", color: UI_COLORS.wood },
+      { name: "鉱石", color: UI_COLORS.ore },
+    ];
+    resourceNames.forEach((resource, index) => {
+      const text = this.add.text(
+        360 + index * 120,
+        12,
+        `${resource.name} 0`,
+        createTextStyle(FONT_SIZE.normal, resource.color, { bold: true }),
+      );
+      this.resourceTexts.push(text);
+      this.topBar?.add(text);
+    });
+
+    // 右側のボタン
+    this.topBarRight = this.add.container(0, 8);
+    this.topBarRight.setDepth(1000);
+    this.topBarRight.setScrollFactor(0);
+    this.divineButton = createButton(this, 0, 0, 92, 32, "神の力", () =>
+      this.toggleDivineMode(),
+    );
+    this.statusButton = createButton(this, 100, 0, 92, 32, "不足", () =>
+      this.toggleVillageStatus(),
+    );
+    this.helpButton = createButton(this, 200, 0, 36, 32, "?", () =>
+      this.toggleInstructions(),
+    );
+    this.topBarRight.add([
+      this.divineButton.container,
+      this.statusButton.container,
+      this.helpButton.container,
+    ]);
+    this.positionTopBarRight();
+  }
+
+  /** 上バーの背景を描く */
+  private drawTopBarBackground(): void {
+    if (!this.topBarBackground) return;
+    this.topBarBackground.clear();
+    this.topBarBackground.fillStyle(UI_COLORS.barFill, 0.95);
+    this.topBarBackground.fillRect(0, 0, this.screenWidth, TOP_BAR_HEIGHT);
+    this.topBarBackground.lineStyle(3, UI_COLORS.panelBorder, 1);
+    this.topBarBackground.lineBetween(
+      0,
+      TOP_BAR_HEIGHT,
+      this.screenWidth,
+      TOP_BAR_HEIGHT,
+    );
+  }
+
+  /** 右側のボタンを画面の右端にそろえる */
+  private positionTopBarRight(): void {
+    this.topBarRight?.setPosition(this.screenWidth - 236 - 12, 8);
+  }
+
+  /** ゲーム速度を1段階変える */
+  changeSpeed(direction: 1 | -1): void {
+    const mapScene = this.scene.get("MapScene") as MapScene;
+    const timeManager = mapScene?.getTimeManager();
+    if (!timeManager) return;
+
+    const current = timeManager.getConfig().gameSpeed;
+    // いまの速度にいちばん近い段を探してから動かす
+    let index = 0;
+    SPEED_STEPS.forEach((step, i) => {
+      if (Math.abs(step - current) < Math.abs(SPEED_STEPS[index] - current)) {
+        index = i;
+      }
+    });
+    const next = Math.max(
+      0,
+      Math.min(SPEED_STEPS.length - 1, index + direction),
+    );
+    timeManager.setGameSpeed(SPEED_STEPS[next]);
+    this.updateTopBar();
+  }
+
+  /** 上バーの経過時間、速度、資源の合計を更新する */
+  updateTopBar(): void {
+    const mapScene = this.scene.get("MapScene") as MapScene;
+    if (!mapScene) return;
+
+    const timeManager = mapScene.getTimeManager();
+    this.timeText?.setText(`経過 ${timeManager.getTimeString().split(".")[0]}`);
+    this.speedText?.setText(`×${timeManager.getConfig().gameSpeed.toFixed(1)}`);
+
+    const totals = { food: 0, wood: 0, ore: 0 };
+    for (const village of mapScene.getVillages()) {
+      totals.food += village.storage.food;
+      totals.wood += village.storage.wood;
+      totals.ore += village.storage.ore;
+    }
+    const names = ["食料", "木材", "鉱石"] as const;
+    const keys = ["food", "wood", "ore"] as const;
+    keys.forEach((key, index) => {
+      this.resourceTexts[index]?.setText(
+        `${names[index]} ${Math.floor(totals[key])}`,
+      );
+    });
+  }
+
+  /**
+   * 村の詳細パネルを開く / 閉じる（MapScene から呼ばれる）
+   */
+  showVillageDetail(selected: { x: number; y: number } | null): void {
+    this.selectedVillage = selected;
+    this.refreshVillageDetail();
+  }
+
+  /** 選択中の村の最新の値をパネルに反映する */
+  private refreshVillageDetail(): void {
+    if (!this.villageDetailUI) return;
+    if (!this.selectedVillage) {
+      this.villageDetailUI.show(null);
+      return;
+    }
+    const mapScene = this.scene.get("MapScene") as MapScene;
+    const village = mapScene
+      ?.getVillages()
+      .find(
+        (v) =>
+          v.x === this.selectedVillage?.x && v.y === this.selectedVillage?.y,
+      );
+    if (village) {
+      this.villageDetailUI.show(village);
+    } else {
+      this.selectedVillage = null;
+      this.villageDetailUI.show(null);
+    }
+  }
+
+  /**
+   * 操作説明パネルを作る（?ボタンか H キーで開く）
+   */
+  createHelpPanel(): void {
+    const lineHeight = 24;
+    const height = 56 + HELP_LINES.length * lineHeight;
+
+    this.helpPanel = this.add.container(
+      (this.screenWidth - HELP_WIDTH) / 2,
+      (this.screenHeight - height) / 2,
+    );
+    this.helpPanel.setDepth(1010);
+    this.helpPanel.setScrollFactor(0);
+
+    const background = this.add.graphics();
+    drawPanel(background, HELP_WIDTH, height);
+    this.helpPanel.add(background);
+
+    this.helpPanel.add(
+      this.add.text(
+        20,
+        14,
+        "操作説明",
+        createTextStyle(FONT_SIZE.title, UI_COLORS.accent, { bold: true }),
+      ),
+    );
+
+    HELP_LINES.forEach((line, index) => {
+      this.helpPanel?.add(
+        this.add.text(
+          20,
+          48 + index * lineHeight,
+          line,
+          createTextStyle(FONT_SIZE.normal),
+        ),
+      );
+    });
+
+    this.helpPanel.setVisible(false);
+  }
+
+  /**
    * 操作説明の表示/非表示を切り替え
    */
   toggleInstructions(): void {
-    const isVisible = this.instructionTexts[0]?.visible ?? true;
-    this.showInstructions(!isVisible);
+    this.showInstructions(!(this.helpPanel?.visible ?? false));
   }
 
   /**
    * 操作説明の表示/非表示を設定
    */
   showInstructions(show: boolean): void {
-    this.instructionTexts.forEach((text) => {
-      text.setVisible(show);
-    });
+    this.helpPanel?.setVisible(show);
+    this.helpButton?.setActive(show);
   }
 
   /**
@@ -205,42 +484,20 @@ export class UIScene extends Phaser.Scene {
     this.updateUIPositions();
   }
 
-  /**
-   * タイトルテキストを更新
-   */
-  updateTitle(newTitle: string): void {
-    if (this.titleText) {
-      this.titleText.setText(newTitle);
+  /** 神の力モードの ON/OFF を切り替える */
+  toggleDivineMode(): void {
+    this.divineState.isActive = !this.divineState.isActive;
+    const mapScene = this.scene.get("MapScene") as MapScene;
+    if (mapScene) {
+      mapScene.setDivineState({ isActive: this.divineState.isActive });
     }
+    this.updateDivineUI();
   }
 
-  /**
-   * 操作説明を動的に更新
-   */
-  updateInstructions(newInstructions: string[]): void {
-    // 既存の操作説明を削除
-    this.instructionTexts.forEach((text) => {
-      if (this.uiContainer) {
-        this.uiContainer.remove(text);
-      }
-      text.destroy();
-    });
-    this.instructionTexts = [];
-
-    // 新しい操作説明を追加
-    newInstructions.forEach((text, index) => {
-      const instructionText = this.add.text(10, 35 + index * 20, text, {
-        fontSize: "12px",
-        fontFamily: "Arial",
-        color: "#ffffff",
-        backgroundColor: "#000000",
-        padding: { x: 4, y: 2 },
-      });
-      if (this.uiContainer) {
-        this.uiContainer.add(instructionText);
-      }
-      this.instructionTexts.push(instructionText);
-    });
+  /** 資源が足りない村の一覧を切り替える */
+  toggleVillageStatus(): void {
+    this.showVillageStatus = !this.showVillageStatus;
+    this.updateVillageStatusUI();
   }
 
   /**
@@ -249,12 +506,7 @@ export class UIScene extends Phaser.Scene {
   setupInput(): void {
     // Divine Intervention関連
     this.input.keyboard?.on("keydown-D", () => {
-      this.divineState.isActive = !this.divineState.isActive;
-      const mapScene = this.scene.get("MapScene") as MapScene;
-      if (mapScene) {
-        mapScene.setDivineState({ isActive: this.divineState.isActive });
-      }
-      this.updateDivineUI();
+      this.toggleDivineMode();
     });
 
     // Resource Information関連
@@ -284,8 +536,7 @@ export class UIScene extends Phaser.Scene {
 
     // Village Status関連
     this.input.keyboard?.on("keydown-V", () => {
-      this.showVillageStatus = !this.showVillageStatus;
-      this.updateVillageStatusUI();
+      this.toggleVillageStatus();
     });
 
     // 'H'キーでヘルプの表示/非表示を切り替え
@@ -295,206 +546,124 @@ export class UIScene extends Phaser.Scene {
   }
 
   /**
+   * 神の力モードの設定を変えて、MapScene にも伝える
+   */
+  private setDivineOption(state: Partial<DivineUIState>): void {
+    Object.assign(this.divineState, state);
+    const mapScene = this.scene.get("MapScene") as MapScene;
+    if (mapScene) {
+      mapScene.setDivineState(state);
+    }
+    this.updateDivineUI();
+  }
+
+  /**
    * Divine Intervention UI作成
    */
   createDivineUI() {
-    // Divine Intervention UIコンテナを作成（画面右側に配置）
-    this.divineUI = this.add.container(this.screenWidth - 220, 10);
+    // 神の力パネルを画面右側に配置
+    this.divineUI = this.add.container(
+      this.screenWidth - DIVINE_WIDTH - 10,
+      PANEL_TOP,
+    );
     this.divineUI.setDepth(1001);
     this.divineUI.setScrollFactor(0); // カメラの影響を受けない
 
-    // タイトル
-    const title = this.add.text(0, 0, "Divine Intervention", {
-      fontSize: "14px",
-      fontFamily: "Arial",
-      color: "#ffffff",
-      backgroundColor: "#000080",
-      padding: { x: 4, y: 2 },
+    const background = this.add.graphics();
+    drawPanel(background, DIVINE_WIDTH, DIVINE_HEIGHT);
+    this.divineUI.add(background);
+
+    // タイトルと状態
+    this.divineUI.add(
+      this.add.text(
+        16,
+        12,
+        "神の力",
+        createTextStyle(FONT_SIZE.title, UI_COLORS.accent, { bold: true }),
+      ),
+    );
+    this.divineStatusText = this.add.text(
+      DIVINE_WIDTH - 16,
+      14,
+      "OFF",
+      createTextStyle(FONT_SIZE.normal, UI_COLORS.good, { bold: true }),
+    );
+    this.divineStatusText.setOrigin(1, 0);
+    this.divineUI.add(this.divineStatusText);
+
+    // 調整方法
+    this.divineUI.add(
+      this.add.text(
+        16,
+        44,
+        "調整のしかた",
+        createTextStyle(FONT_SIZE.small, UI_COLORS.textDim),
+      ),
+    );
+    const modes: Array<[DivineUIState["adjustmentMode"], string]> = [
+      ["increase", "増やす"],
+      ["decrease", "減らす"],
+      ["set", "設定"],
+    ];
+    modes.forEach(([mode, label], index) => {
+      const button = createButton(
+        this,
+        16 + index * 70,
+        66,
+        66,
+        30,
+        label,
+        () => this.setDivineOption({ adjustmentMode: mode }),
+      );
+      this.divineModeButtons[mode] = button;
+      this.divineUI?.add(button.container);
     });
-    this.divineUI.add(title);
 
-    // 状態表示
-    const statusText = this.add.text(0, 25, "Mode: OFF", {
-      fontSize: "12px",
-      fontFamily: "Arial",
-      color: "#ffffff",
-      backgroundColor: "#333333",
-      padding: { x: 4, y: 2 },
+    // 資源の種類
+    this.divineUI.add(
+      this.add.text(
+        16,
+        108,
+        "資源",
+        createTextStyle(FONT_SIZE.small, UI_COLORS.textDim),
+      ),
+    );
+    const resources: Array<[DivineUIState["selectedResource"], string]> = [
+      ["all", "全部"],
+      ["food", "食料"],
+      ["wood", "木材"],
+      ["ore", "鉱石"],
+    ];
+    resources.forEach(([resource, label], index) => {
+      const button = createButton(
+        this,
+        16 + index * 52,
+        130,
+        48,
+        30,
+        label,
+        () => this.setDivineOption({ selectedResource: resource }),
+      );
+      this.divineResourceButtons[resource] = button;
+      this.divineUI?.add(button.container);
     });
-    this.divineUI.add(statusText);
-
-    // 調整モード選択
-    const modeTitle = this.add.text(0, 50, "Adjustment Mode:", {
-      fontSize: "12px",
-      fontFamily: "Arial",
-      color: "#ffffff",
-    });
-    this.divineUI.add(modeTitle);
-
-    // 増加ボタン
-    const increaseBtn = this.add
-      .text(0, 70, "[+] Increase", {
-        fontSize: "11px",
-        fontFamily: "Arial",
-        color: "#00ff00",
-        backgroundColor: "#004400",
-        padding: { x: 4, y: 2 },
-      })
-      .setInteractive()
-      .on("pointerdown", () => {
-        this.divineState.adjustmentMode = "increase";
-        const mapScene = this.scene.get("MapScene") as MapScene;
-        if (mapScene) {
-          mapScene.setDivineState({ adjustmentMode: "increase" });
-        }
-        this.updateDivineUI();
-      });
-    this.divineUI.add(increaseBtn);
-
-    // 減少ボタン
-    const decreaseBtn = this.add
-      .text(0, 90, "[-] Decrease", {
-        fontSize: "11px",
-        fontFamily: "Arial",
-        color: "#ff4444",
-        backgroundColor: "#440000",
-        padding: { x: 4, y: 2 },
-      })
-      .setInteractive()
-      .on("pointerdown", () => {
-        this.divineState.adjustmentMode = "decrease";
-        const mapScene = this.scene.get("MapScene") as MapScene;
-        if (mapScene) {
-          mapScene.setDivineState({ adjustmentMode: "decrease" });
-        }
-        this.updateDivineUI();
-      });
-    this.divineUI.add(decreaseBtn);
-
-    // 設定ボタン
-    const setBtn = this.add
-      .text(0, 110, "[=] Set Amount", {
-        fontSize: "11px",
-        fontFamily: "Arial",
-        color: "#ffff00",
-        backgroundColor: "#444400",
-        padding: { x: 4, y: 2 },
-      })
-      .setInteractive()
-      .on("pointerdown", () => {
-        this.divineState.adjustmentMode = "set";
-        const mapScene = this.scene.get("MapScene") as MapScene;
-        if (mapScene) {
-          mapScene.setDivineState({ adjustmentMode: "set" });
-        }
-        this.updateDivineUI();
-      });
-    this.divineUI.add(setBtn);
-
-    // 資源タイプ選択
-    const resourceTitle = this.add.text(0, 140, "Resource Type:", {
-      fontSize: "12px",
-      fontFamily: "Arial",
-      color: "#ffffff",
-    });
-    this.divineUI.add(resourceTitle);
-
-    // 全資源ボタン
-    const allBtn = this.add
-      .text(0, 160, "All Resources", {
-        fontSize: "11px",
-        fontFamily: "Arial",
-        color: "#ffffff",
-        backgroundColor: "#666666",
-        padding: { x: 4, y: 2 },
-      })
-      .setInteractive()
-      .on("pointerdown", () => {
-        this.divineState.selectedResource = "all";
-        const mapScene = this.scene.get("MapScene") as MapScene;
-        if (mapScene) {
-          mapScene.setDivineState({ selectedResource: "all" });
-        }
-        this.updateDivineUI();
-      });
-    this.divineUI.add(allBtn);
-
-    // 食料ボタン
-    const foodBtn = this.add
-      .text(0, 180, "Food", {
-        fontSize: "11px",
-        fontFamily: "Arial",
-        color: "#00ff00",
-        backgroundColor: "#004400",
-        padding: { x: 4, y: 2 },
-      })
-      .setInteractive()
-      .on("pointerdown", () => {
-        this.divineState.selectedResource = "food";
-        const mapScene = this.scene.get("MapScene") as MapScene;
-        if (mapScene) {
-          mapScene.setDivineState({ selectedResource: "food" });
-        }
-        this.updateDivineUI();
-      });
-    this.divineUI.add(foodBtn);
-
-    // 木材ボタン
-    const woodBtn = this.add
-      .text(0, 200, "Wood", {
-        fontSize: "11px",
-        fontFamily: "Arial",
-        color: "#8b4513",
-        backgroundColor: "#2d1b06",
-        padding: { x: 4, y: 2 },
-      })
-      .setInteractive()
-      .on("pointerdown", () => {
-        this.divineState.selectedResource = "wood";
-        const mapScene = this.scene.get("MapScene") as MapScene;
-        if (mapScene) {
-          mapScene.setDivineState({ selectedResource: "wood" });
-        }
-        this.updateDivineUI();
-      });
-    this.divineUI.add(woodBtn);
-
-    // 鉱石ボタン
-    const oreBtn = this.add
-      .text(0, 220, "Ore", {
-        fontSize: "11px",
-        fontFamily: "Arial",
-        color: "#c0c0c0",
-        backgroundColor: "#404040",
-        padding: { x: 4, y: 2 },
-      })
-      .setInteractive()
-      .on("pointerdown", () => {
-        this.divineState.selectedResource = "ore";
-        const mapScene = this.scene.get("MapScene") as MapScene;
-        if (mapScene) {
-          mapScene.setDivineState({ selectedResource: "ore" });
-        }
-        this.updateDivineUI();
-      });
-    this.divineUI.add(oreBtn);
 
     // タイル情報表示
-    this.tileInfoText = this.add.text(0, 250, "Select a tile to view info", {
-      fontSize: "11px",
-      fontFamily: "Arial",
-      color: "#ffffff",
-      backgroundColor: "#333333",
-      padding: { x: 4, y: 2 },
-      wordWrap: { width: 150 },
-    });
+    this.tileInfoText = this.add.text(
+      16,
+      174,
+      "タイルを選ぶと情報が出ます",
+      createTextStyle(FONT_SIZE.small, UI_COLORS.text, {
+        wrapWidth: DIVINE_WIDTH - 32,
+      }),
+    );
     this.divineUI.add(this.tileInfoText);
 
     // 初期状態でUIを非表示
     this.divineUI.setVisible(false);
   }
-  /**
 
+  /**
    * Divine Intervention UI更新
    */
   updateDivineUI() {
@@ -502,6 +671,7 @@ export class UIScene extends Phaser.Scene {
 
     // UIの表示/非表示を切り替え
     this.divineUI.setVisible(this.divineState.isActive);
+    this.divineButton?.setActive(this.divineState.isActive);
 
     if (!this.divineState.isActive) {
       this.divineState.selectedTile = null;
@@ -513,42 +683,24 @@ export class UIScene extends Phaser.Scene {
     }
 
     // 状態表示を更新
-    const statusText = this.divineUI.list[1] as Phaser.GameObjects.Text;
-    statusText.setText(`Mode: ${this.divineState.isActive ? "ON" : "OFF"}`);
+    this.divineStatusText?.setText("ON");
 
-    // ボタンの色を更新（選択状態を示す）
-    const buttons = this.divineUI.list.slice(4, 7) as Phaser.GameObjects.Text[];
-    buttons.forEach((btn, index) => {
-      const modes = ["increase", "decrease", "set"];
-      if (modes[index] === this.divineState.adjustmentMode) {
-        btn.setStyle({ backgroundColor: "#ffffff", color: "#000000" });
-      } else {
-        const colors = ["#004400", "#440000", "#444400"];
-        const textColors = ["#00ff00", "#ff4444", "#ffff00"];
-        btn.setStyle({
-          backgroundColor: colors[index],
-          color: textColors[index],
-        });
-      }
+    // 選択中のボタンを明るくする
+    (
+      Object.keys(this.divineModeButtons) as DivineUIState["adjustmentMode"][]
+    ).forEach((mode) => {
+      this.divineModeButtons[mode]?.setActive(
+        mode === this.divineState.adjustmentMode,
+      );
     });
-
-    // 資源タイプボタンの色を更新
-    const resourceButtons = this.divineUI.list.slice(
-      9,
-      13,
-    ) as Phaser.GameObjects.Text[];
-    const resourceTypes = ["all", "food", "wood", "ore"];
-    resourceButtons.forEach((btn, index) => {
-      if (resourceTypes[index] === this.divineState.selectedResource) {
-        btn.setStyle({ backgroundColor: "#ffffff", color: "#000000" });
-      } else {
-        const colors = ["#666666", "#004400", "#2d1b06", "#404040"];
-        const textColors = ["#ffffff", "#00ff00", "#8b4513", "#c0c0c0"];
-        btn.setStyle({
-          backgroundColor: colors[index],
-          color: textColors[index],
-        });
-      }
+    (
+      Object.keys(
+        this.divineResourceButtons,
+      ) as DivineUIState["selectedResource"][]
+    ).forEach((resource) => {
+      this.divineResourceButtons[resource]?.setActive(
+        resource === this.divineState.selectedResource,
+      );
     });
 
     // タイル情報を更新
@@ -566,28 +718,25 @@ export class UIScene extends Phaser.Scene {
 
     const selectedTileInfo = mapScene.getSelectedTileInfo();
     if (!selectedTileInfo) {
-      this.tileInfoText.setText("Select a tile to view info");
+      this.tileInfoText.setText("タイルを選ぶと情報が出ます");
       return;
     }
 
     const { x, y, tile } = selectedTileInfo;
 
     const info = [
-      `Tile: (${x}, ${y})`,
-      `Type: ${tile.type}`,
-      `Height: ${tile.height.toFixed(2)}`,
+      `タイル (${x}, ${y})  ${tile.type}`,
+      `高さ ${tile.height.toFixed(2)}`,
       "",
-      "Resources:",
-      `Food: ${tile.resources.food.toFixed(1)}/${tile.maxResources.food}`,
-      `Wood: ${tile.resources.wood.toFixed(1)}/${tile.maxResources.wood}`,
-      `Ore: ${tile.resources.ore.toFixed(1)}/${tile.maxResources.ore}`,
+      `食料 ${tile.resources.food.toFixed(1)} / ${tile.maxResources.food}`,
+      `木材 ${tile.resources.wood.toFixed(1)} / ${tile.maxResources.wood}`,
+      `鉱石 ${tile.resources.ore.toFixed(1)} / ${tile.maxResources.ore}`,
       "",
-      "Depletion State:",
-      `Food: ${(tile.depletionState.food * 100).toFixed(1)}%`,
-      `Wood: ${(tile.depletionState.wood * 100).toFixed(1)}%`,
-      `Ore: ${(tile.depletionState.ore * 100).toFixed(1)}%`,
+      `枯渇 食料 ${(tile.depletionState.food * 100).toFixed(0)}%`,
+      `    木材 ${(tile.depletionState.wood * 100).toFixed(0)}%`,
+      `    鉱石 ${(tile.depletionState.ore * 100).toFixed(0)}%`,
       "",
-      "Right-click or Shift+click to adjust",
+      "右クリックか Shift+クリックで調整",
     ];
 
     this.tileInfoText.setText(info.join("\n"));
@@ -603,46 +752,35 @@ export class UIScene extends Phaser.Scene {
     this.resourceInfoPanel.setScrollFactor(0); // カメラの影響を受けない
 
     // 背景を作成
-    this.resourceInfoBackground = this.add.graphics();
-    this.resourceInfoBackground.fillStyle(0x000000, 0.8);
-    this.resourceInfoBackground.fillRoundedRect(0, 0, 300, 180, 5);
-    this.resourceInfoBackground.lineStyle(2, 0x444444, 1.0);
-    this.resourceInfoBackground.strokeRoundedRect(0, 0, 300, 180, 5);
-    this.resourceInfoPanel.add(this.resourceInfoBackground);
+    const background = this.add.graphics();
+    drawPanel(background, 320, 180);
+    this.resourceInfoPanel.add(background);
 
     // タイトル
-    const title = this.add.text(10, 10, "Resource Information", {
-      fontSize: "14px",
-      fontFamily: "Arial",
-      color: "#ffffff",
-      fontStyle: "bold",
-    });
-    this.resourceInfoPanel.add(title);
+    this.resourceInfoPanel.add(
+      this.add.text(
+        16,
+        12,
+        "資源の詳細",
+        createTextStyle(FONT_SIZE.title, UI_COLORS.accent, { bold: true }),
+      ),
+    );
 
     // モード表示
-    const modeText = this.add.text(
-      10,
-      30,
-      "Mode: Basic (Press 'I' for detailed)",
-      {
-        fontSize: "11px",
-        fontFamily: "Arial",
-        color: "#cccccc",
-      },
+    this.resourceInfoModeText = this.add.text(
+      16,
+      42,
+      "I キーで切り替え",
+      createTextStyle(FONT_SIZE.small, UI_COLORS.textDim),
     );
-    this.resourceInfoPanel.add(modeText);
+    this.resourceInfoPanel.add(this.resourceInfoModeText);
 
     // 資源情報表示テキスト
     this.resourceInfoText = this.add.text(
-      10,
-      50,
-      "Hover over a tile to see resource info",
-      {
-        fontSize: "11px",
-        fontFamily: "Arial",
-        color: "#ffffff",
-        wordWrap: { width: 280 },
-      },
+      16,
+      68,
+      "タイルにカーソルを合わせると資源が出ます",
+      createTextStyle(FONT_SIZE.small, UI_COLORS.text, { wrapWidth: 288 }),
     );
     this.resourceInfoPanel.add(this.resourceInfoText);
 
@@ -657,11 +795,11 @@ export class UIScene extends Phaser.Scene {
     if (!this.resourceInfoPanel) return;
 
     // モード表示を更新
-    const modeText = this.resourceInfoPanel.list[2] as Phaser.GameObjects.Text;
-    const modeLabel = this.resourceInfoState.isDetailedMode
-      ? "Detailed"
-      : "Basic";
-    modeText.setText(`Mode: ${modeLabel} (Press 'I' to toggle)`);
+    this.resourceInfoModeText?.setText(
+      this.resourceInfoState.isDetailedMode
+        ? "詳細モード（I キーで閉じる）"
+        : "I キーで切り替え",
+    );
 
     // パネルの表示/非表示を切り替え
     this.resourceInfoPanel.setVisible(this.resourceInfoState.isDetailedMode);
@@ -671,35 +809,36 @@ export class UIScene extends Phaser.Scene {
    * Performance Monitor UI作成
    */
   createPerformanceMonitorUI(): void {
-    // Performance Monitor UIコンテナを作成（画面右側中央に配置）
-    this.performanceMonitor = this.add.container(this.screenWidth - 220, 350);
+    // Performance Monitor UIコンテナを作成（神の力パネルの左に配置）
+    this.performanceMonitor = this.add.container(
+      this.screenWidth - DIVINE_WIDTH - 10 - PANEL_GAP - 260,
+      PANEL_TOP,
+    );
     this.performanceMonitor.setDepth(1004);
     this.performanceMonitor.setScrollFactor(0); // カメラの影響を受けない
 
     // 背景を作成
     const background = this.add.graphics();
-    background.fillStyle(0x000000, 0.8);
-    background.fillRoundedRect(0, 0, 200, 150, 5);
-    background.lineStyle(2, 0x444444, 1.0);
-    background.strokeRoundedRect(0, 0, 200, 150, 5);
+    drawPanel(background, 260, 320);
     this.performanceMonitor.add(background);
 
     // タイトル
-    const title = this.add.text(10, 10, "Performance Monitor", {
-      fontSize: "14px",
-      fontFamily: "Arial",
-      color: "#ffffff",
-      fontStyle: "bold",
-    });
-    this.performanceMonitor.add(title);
+    this.performanceMonitor.add(
+      this.add.text(
+        16,
+        12,
+        "動作の重さ",
+        createTextStyle(FONT_SIZE.title, UI_COLORS.accent, { bold: true }),
+      ),
+    );
 
     // パフォーマンス情報表示テキスト
-    this.performanceText = this.add.text(10, 35, "", {
-      fontSize: "11px",
-      fontFamily: "Arial",
-      color: "#ffffff",
-      wordWrap: { width: 180 },
-    });
+    this.performanceText = this.add.text(
+      16,
+      44,
+      "",
+      createTextStyle(FONT_SIZE.small, UI_COLORS.text, { wrapWidth: 228 }),
+    );
     this.performanceMonitor.add(this.performanceText);
 
     // 初期状態では非表示
@@ -724,14 +863,18 @@ export class UIScene extends Phaser.Scene {
     // VillageStatusUIを作成
     this.villageStatusUI = new VillageStatusUI(this, supplyDemandBalancer);
 
-    // 初期位置を設定（画面左側中央）
-    this.villageStatusUI.updatePosition(10, this.screenHeight / 2 - 150);
+    // 村の詳細パネルの下に置く
+    this.villageStatusUI.updatePosition(
+      10,
+      PANEL_TOP + VillageDetailUI.HEIGHT + PANEL_GAP,
+    );
   }
 
   /**
    * Village Status UI更新
    */
   updateVillageStatusUI() {
+    this.statusButton?.setActive(this.showVillageStatus);
     if (!this.villageStatusUI) return;
 
     this.villageStatusUI.setVisible(this.showVillageStatus);
@@ -752,36 +895,34 @@ export class UIScene extends Phaser.Scene {
   createTimeDisplayUI() {
     // Time Display UIコンテナを作成（画面右下に配置）
     this.timeDisplay = this.add.container(
-      this.screenWidth - 300,
-      this.screenHeight - 200,
+      this.screenWidth - 340,
+      this.screenHeight - 320,
     );
     this.timeDisplay.setDepth(1005);
     this.timeDisplay.setScrollFactor(0); // カメラの影響を受けない
 
     // 背景を作成
     const background = this.add.graphics();
-    background.fillStyle(0x000000, 0.8);
-    background.fillRoundedRect(0, 0, 280, 180, 5);
-    background.lineStyle(2, 0x444444, 1.0);
-    background.strokeRoundedRect(0, 0, 280, 180, 5);
+    drawPanel(background, 320, 300);
     this.timeDisplay.add(background);
 
     // タイトル
-    const title = this.add.text(10, 10, "Game Time", {
-      fontSize: "14px",
-      fontFamily: "Arial",
-      color: "#ffffff",
-      fontStyle: "bold",
-    });
-    this.timeDisplay.add(title);
+    this.timeDisplay.add(
+      this.add.text(
+        16,
+        12,
+        "時間の詳細",
+        createTextStyle(FONT_SIZE.title, UI_COLORS.accent, { bold: true }),
+      ),
+    );
 
     // 時間情報表示テキスト
-    this.timeDisplayText = this.add.text(10, 35, "", {
-      fontSize: "11px",
-      fontFamily: "Arial",
-      color: "#ffffff",
-      wordWrap: { width: 260 },
-    });
+    this.timeDisplayText = this.add.text(
+      16,
+      44,
+      "",
+      createTextStyle(FONT_SIZE.small, UI_COLORS.text, { wrapWidth: 288 }),
+    );
     this.timeDisplay.add(this.timeDisplayText);
 
     // 初期状態では非表示
@@ -806,21 +947,20 @@ export class UIScene extends Phaser.Scene {
       const cameraInfo = mapScene.getCameraInfo();
 
       const timeInfo = [
-        `Time: ${mapScene.getTimeManager().getTimeString()}`,
-        `Total Ticks: ${gameTime.totalTicks}`,
-        `Total Seconds: ${gameTime.totalSeconds}`,
-        `Total Minutes: ${gameTime.totalMinutes}`,
+        `経過時間 ${mapScene.getTimeManager().getTimeString()}`,
+        `ティック合計 ${gameTime.totalTicks}`,
+        `秒合計 ${gameTime.totalSeconds}`,
+        `分合計 ${gameTime.totalMinutes}`,
         "",
-        `Game Speed: ${config.gameSpeed.toFixed(1)}x`,
-        `TPS: ${config.ticksPerSecond}`,
-        `Actual TPS: ${perfStats.actualTPS.toFixed(1)}`,
+        `ゲーム速度 ${config.gameSpeed.toFixed(1)}倍`,
+        `毎秒ティック数 ${config.ticksPerSecond}`,
+        `実際のティック数 ${perfStats.actualTPS.toFixed(1)}`,
         "",
-        `Camera Zoom: ${cameraInfo.zoom.toFixed(2)}x (${mapScene.minZoom}x - ${mapScene.maxZoom}x)`,
-        `Camera Center: (${Math.round(cameraInfo.centerX)}, ${Math.round(cameraInfo.centerY)})`,
-        `Zoom Range: ${(((cameraInfo.zoom - mapScene.minZoom) / (mapScene.maxZoom - mapScene.minZoom)) * 100).toFixed(0)}%`,
+        `ズーム ${cameraInfo.zoom.toFixed(2)}倍 (${mapScene.minZoom} - ${mapScene.maxZoom})`,
+        `視点の中心 (${Math.round(cameraInfo.centerX)}, ${Math.round(cameraInfo.centerY)})`,
         "",
-        `Scheduled Events: ${perfStats.scheduledEvents}`,
-        `Interval Events: ${perfStats.intervalEvents}`,
+        `予定イベント ${perfStats.scheduledEvents}`,
+        `定期イベント ${perfStats.intervalEvents}`,
       ];
 
       this.timeDisplayText.setText(timeInfo.join("\n"));
@@ -831,9 +971,25 @@ export class UIScene extends Phaser.Scene {
    * UI位置を画面サイズに合わせて更新
    */
   updateUIPositions(): void {
+    // 上バー
+    this.drawTopBarBackground();
+    this.positionTopBarRight();
+
+    // 操作説明
+    if (this.helpPanel) {
+      const height = 56 + HELP_LINES.length * 24;
+      this.helpPanel.setPosition(
+        (this.screenWidth - HELP_WIDTH) / 2,
+        (this.screenHeight - height) / 2,
+      );
+    }
+
     // Divine Intervention UI
     if (this.divineUI) {
-      this.divineUI.setPosition(this.screenWidth - 220, 10);
+      this.divineUI.setPosition(
+        this.screenWidth - DIVINE_WIDTH - 10,
+        PANEL_TOP,
+      );
     }
 
     // Resource Information UI
@@ -843,20 +999,18 @@ export class UIScene extends Phaser.Scene {
 
     // Performance Monitor UI
     if (this.performanceMonitor) {
-      this.performanceMonitor.setPosition(this.screenWidth - 220, 350);
+      this.performanceMonitor.setPosition(
+        this.screenWidth - DIVINE_WIDTH - 10 - PANEL_GAP - 260,
+        PANEL_TOP,
+      );
     }
 
     // Time Display UI
     if (this.timeDisplay) {
       this.timeDisplay.setPosition(
-        this.screenWidth - 300,
-        this.screenHeight - 200,
+        this.screenWidth - 340,
+        this.screenHeight - 320,
       );
-    }
-
-    // Village Status UI
-    if (this.villageStatusUI) {
-      this.villageStatusUI.updatePosition(10, this.screenHeight / 2 - 150);
     }
   }
 
@@ -896,20 +1050,17 @@ export class UIScene extends Phaser.Scene {
       const roadCount = mapScene ? mapScene.getRoads().length : 0;
 
       const perfInfo = [
-        `FPS: ${this.performanceStats.currentFPS.toFixed(1)}`,
-        `Update Time: ${this.performanceStats.averageUpdateTime.toFixed(2)}ms`,
-        `Villages: ${villageCount}`,
-        `Roads: ${roadCount}`,
+        `FPS ${this.performanceStats.currentFPS.toFixed(1)}`,
+        `更新時間 ${this.performanceStats.averageUpdateTime.toFixed(2)}ms`,
+        `村の数 ${villageCount}`,
+        `道の数 ${roadCount}`,
         "",
-        "Memory Usage:",
-        `Textures: ${Object.keys(this.textures.list).length}`,
-        `Sounds: ${this.sound.getAllPlaying ? this.sound.getAllPlaying().length : 0}`,
+        `テクスチャ ${Object.keys(this.textures.list).length}`,
+        `再生中の音 ${this.sound.getAllPlaying ? this.sound.getAllPlaying().length : 0}`,
         "",
-        "Scene Status:",
-        `Active Scenes: ${this.scene.manager.scenes.length}`,
-        `Main Scene: ${this.scene.isActive("MainScene") ? "Active" : "Inactive"}`,
-        `Map Scene: ${this.scene.isActive("MapScene") ? "Active" : "Inactive"}`,
-        `UI Scene: Active`,
+        `動作中のシーン ${this.scene.manager.scenes.length}`,
+        `マップ ${this.scene.isActive("MapScene") ? "動作中" : "停止中"}`,
+        `UI 動作中`,
       ];
 
       this.performanceText.setText(perfInfo.join("\n"));

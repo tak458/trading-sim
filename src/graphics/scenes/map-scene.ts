@@ -17,6 +17,12 @@ import type {
   RenderConfig,
   UIRenderer,
 } from "../interfaces/renderer";
+import { createTextStyle, drawPanel, FONT_SIZE, UI_COLORS } from "../ui/theme";
+import {
+  getRoadStyle,
+  getSettlementLabel,
+  getSettlementTier,
+} from "../ui/village-visuals";
 import type { UIScene } from "./ui-scene";
 
 const TILE_SIZE = 8;
@@ -36,6 +42,8 @@ export class MapScene
   private collectionRangeGraphics?: Phaser.GameObjects.Graphics;
   private selectedTileGraphics?: Phaser.GameObjects.Graphics;
   private villageTexts: Phaser.GameObjects.Text[] = [];
+  // 選択中の村（詳細パネルに表示する）
+  private selectedVillage: { x: number; y: number } | null = null;
 
   // Render configuration
   private renderConfig: RenderConfig;
@@ -54,6 +62,7 @@ export class MapScene
   // Tooltip UI (Phaser3-specific)
   private hoverTooltip?: Phaser.GameObjects.Container;
   private hoverTooltipText?: Phaser.GameObjects.Text;
+  private hoverTooltipBackground?: Phaser.GameObjects.Graphics;
 
   constructor() {
     super({ key: "MapScene" });
@@ -127,6 +136,10 @@ export class MapScene
       const shouldUpdateVisuals = gameTime.totalTicks % 10 === 0; // Update visuals every 10 ticks
 
       if (shouldUpdateVisuals) {
+        this.renderVillages(
+          this.gameStateManager.getVillages(),
+          this.renderConfig,
+        );
         this.updateVillageTexts(
           this.gameStateManager.getVillages(),
           this.renderConfig,
@@ -197,16 +210,80 @@ export class MapScene
 
   renderVillages(villages: Village[], config: RenderConfig): void {
     if (!this.villagesGraphics) return;
-    this.villagesGraphics.clear();
+    const g = this.villagesGraphics;
+    g.clear();
 
     villages.forEach((v) => {
-      this.villagesGraphics!.fillStyle(0xff0000);
-      this.villagesGraphics!.fillCircle(
-        v.x * config.tileSize + config.tileSize / 2,
-        v.y * config.tileSize + config.tileSize / 2,
-        6,
-      );
+      const cx = v.x * config.tileSize + config.tileSize / 2;
+      const cy = v.y * config.tileSize + config.tileSize / 2;
+
+      // 選択中の村は黄色の輪で囲む
+      if (
+        this.selectedVillage &&
+        this.selectedVillage.x === v.x &&
+        this.selectedVillage.y === v.y
+      ) {
+        g.lineStyle(2, 0xffe066, 1.0);
+        g.strokeCircle(cx, cy, 11);
+      }
+
+      this.drawSettlement(g, cx, cy, getSettlementTier(v.population));
     });
+  }
+
+  /**
+   * 集落の絵を描く（人口で 小屋 / 家の集まり / 城壁つき の3段階）
+   */
+  private drawSettlement(
+    g: Phaser.GameObjects.Graphics,
+    cx: number,
+    cy: number,
+    tier: ReturnType<typeof getSettlementTier>,
+  ): void {
+    const wall = 0xe8d9b5;
+    const roof = 0xc0392b;
+    const roofDark = 0x8e2a20;
+
+    const drawHouse = (hx: number, hy: number, size: number, color: number) => {
+      // 壁
+      g.fillStyle(wall, 1);
+      g.fillRect(hx - size / 2, hy - size / 4, size, size * 0.75);
+      // 屋根
+      g.fillStyle(color, 1);
+      g.fillTriangle(
+        hx - size / 2 - 1,
+        hy - size / 4,
+        hx + size / 2 + 1,
+        hy - size / 4,
+        hx,
+        hy - size * 0.9,
+      );
+    };
+
+    if (tier === "village") {
+      drawHouse(cx, cy + 1, 8, roof);
+      return;
+    }
+
+    if (tier === "town") {
+      drawHouse(cx - 5, cy + 2, 6, roof);
+      drawHouse(cx + 5, cy + 2, 6, roof);
+      drawHouse(cx, cy - 1, 8, roofDark);
+      return;
+    }
+
+    // 都市: 城壁と家
+    g.fillStyle(0x7f8c8d, 1);
+    g.fillRect(cx - 11, cy - 7, 22, 16);
+    g.lineStyle(1, 0x2c3e50, 1);
+    g.strokeRect(cx - 11, cy - 7, 22, 16);
+    // 城壁の見張り台
+    g.fillStyle(0x95a5a6, 1);
+    g.fillRect(cx - 11, cy - 10, 4, 4);
+    g.fillRect(cx + 7, cy - 10, 4, 4);
+    drawHouse(cx - 5, cy + 3, 6, roof);
+    drawHouse(cx + 5, cy + 3, 6, roof);
+    drawHouse(cx, cy - 1, 8, roofDark);
   }
 
   renderRoads(roads: Road[], config: RenderConfig): void {
@@ -216,8 +293,9 @@ export class MapScene
     roads.forEach((road) => {
       if (road.path.length === 0) return;
 
-      const color = road.usage > 5 ? 0xffd700 : 0xaaaaaa;
-      this.roadsGraphics!.lineStyle(2, color, 1.0);
+      // 交通量が多いほど太く、土色 → 石色 → 金色に変える
+      const style = getRoadStyle(road.usage);
+      this.roadsGraphics!.lineStyle(style.width, style.color, 1.0);
       this.roadsGraphics!.beginPath();
       this.roadsGraphics!.moveTo(
         road.path[0].x * config.tileSize + config.tileSize / 2,
@@ -419,6 +497,7 @@ export class MapScene
     if (!this.hoverTooltip || !this.hoverTooltipText) return;
 
     this.hoverTooltipText.setText(content);
+    this.resizeTooltipBackground();
     this.hoverTooltip.setPosition(x, y);
     this.hoverTooltip.setVisible(true);
   }
@@ -430,33 +509,33 @@ export class MapScene
   }
 
   updateVillageTexts(villages: Village[], config: RenderConfig): void {
-    // Clear existing texts
-    for (const text of this.villageTexts) {
-      text.destroy();
+    // 村の数が変わったときだけ作り直す
+    if (this.villageTexts.length !== villages.length) {
+      for (const text of this.villageTexts) {
+        text.destroy();
+      }
+      this.villageTexts = villages.map(() => {
+        const textObj = this.add.text(
+          0,
+          0,
+          "",
+          createTextStyle(FONT_SIZE.small, UI_COLORS.text, { bold: true }),
+        );
+        textObj.setOrigin(0.5, 1);
+        textObj.setDepth(100);
+        return textObj;
+      });
     }
-    this.villageTexts = [];
 
-    // Create new texts
-    this.villageTexts = villages.map((v) => {
-      const text = `Pop:${v.population}\nF:${Math.floor(v.storage.food)} W:${Math.floor(v.storage.wood)} O:${Math.floor(v.storage.ore)}`;
-
-      const textObj = this.add.text(
+    // 規模の名前と人口だけを出す（詳細は村をクリックして見る）
+    villages.forEach((v, index) => {
+      const textObj = this.villageTexts[index];
+      const label = getSettlementLabel(getSettlementTier(v.population));
+      textObj.setText(`${label} ${v.population}`);
+      textObj.setPosition(
         v.x * config.tileSize + config.tileSize / 2,
-        v.y * config.tileSize - 5,
-        text,
-        {
-          fontSize: "12px",
-          fontFamily: "Arial",
-          color: "#ffffff",
-          backgroundColor: "#000000",
-          padding: { x: 4, y: 2 },
-        },
+        v.y * config.tileSize - 8,
       );
-
-      textObj.setOrigin(0.5, 1);
-      textObj.setDepth(100);
-
-      return textObj;
     });
   }
 
@@ -482,16 +561,7 @@ export class MapScene
 
     const visualState = resourceManager.getVisualState(tile);
 
-    const tooltipInfo = [
-      `Tile (${tileX}, ${tileY}) - ${tile.type}`,
-      "",
-      "Resources:",
-      `Food: ${tile.resources.food.toFixed(1)}/${tile.maxResources.food}`,
-      `Wood: ${tile.resources.wood.toFixed(1)}/${tile.maxResources.wood}`,
-      `Ore: ${tile.resources.ore.toFixed(1)}/${tile.maxResources.ore}`,
-      "",
-      `Depletion: ${((1 - visualState.recoveryProgress) * 100).toFixed(0)}%`,
-    ];
+    const tooltipInfo = this.formatTileTooltip(tileX, tileY, tile, visualState);
 
     const tooltipX =
       tileX * this.renderConfig.tileSize + this.renderConfig.tileSize;
@@ -642,6 +712,7 @@ export class MapScene
         this.startCameraPan(pointer);
       } else {
         this.handleTileClick(pointer);
+        this.handleVillageClick(pointer);
         this.handleResourceInfoClick(pointer);
       }
     });
@@ -807,6 +878,10 @@ export class MapScene
     const divineState = this.gameStateManager.getDisplayState().divineState;
     if (!divineState.isActive) return;
 
+    // UIパネルの上のクリックはマップに伝えない
+    const uiScene = this.scene.get("UIScene") as UIScene | undefined;
+    if (uiScene?.isPointerOverUI?.(pointer.x, pointer.y)) return;
+
     // クリック位置をワールド座標に変換してからタイル座標に変換
     const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
     const tileX = Math.floor(worldPoint.x / this.renderConfig.tileSize);
@@ -828,7 +903,6 @@ export class MapScene
     this.renderSelectedTile(tileX, tileY, this.renderConfig);
 
     // UISceneのタイル情報を更新
-    const uiScene = this.scene.get("UIScene") as UIScene | undefined;
     uiScene?.updateTileInfo?.();
 
     // 右クリックまたはShift+クリックで資源調整を実行
@@ -901,6 +975,73 @@ export class MapScene
   }
 
   /**
+   * タイルのツールチップ文言を作る
+   */
+  private formatTileTooltip(
+    tileX: number,
+    tileY: number,
+    tile: Tile,
+    visualState: ResourceVisualState,
+  ): string[] {
+    const typeNames: Record<string, string> = {
+      water: "水",
+      land: "平地",
+      forest: "森",
+      mountain: "山",
+      road: "道",
+    };
+    return [
+      `タイル (${tileX}, ${tileY}) ${typeNames[tile.type] ?? tile.type}`,
+      "",
+      `食料 ${tile.resources.food.toFixed(1)} / ${tile.maxResources.food}`,
+      `木材 ${tile.resources.wood.toFixed(1)} / ${tile.maxResources.wood}`,
+      `鉱石 ${tile.resources.ore.toFixed(1)} / ${tile.maxResources.ore}`,
+      "",
+      `枯渇 ${((1 - visualState.recoveryProgress) * 100).toFixed(0)}%`,
+    ];
+  }
+
+  /**
+   * ツールチップの背景を文字の大きさに合わせる
+   */
+  private resizeTooltipBackground(): void {
+    if (!this.hoverTooltipText || !this.hoverTooltipBackground) return;
+    const width = this.hoverTooltipText.width + 16;
+    const height = this.hoverTooltipText.height + 12;
+    drawPanel(this.hoverTooltipBackground, width, height);
+  }
+
+  /**
+   * 村のクリック処理（詳細パネルを開く / 閉じる）
+   */
+  handleVillageClick(pointer: Phaser.Input.Pointer): void {
+    // 神の力モード中はタイル選択に使うので、村は選ばない
+    if (this.gameStateManager.getDisplayState().divineState.isActive) return;
+
+    const uiScene = this.scene.get("UIScene") as UIScene | undefined;
+    if (uiScene?.isPointerOverUI?.(pointer.x, pointer.y)) return;
+
+    const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+    const tileX = worldPoint.x / this.renderConfig.tileSize - 0.5;
+    const tileY = worldPoint.y / this.renderConfig.tileSize - 0.5;
+
+    // 1.5タイル以内で、いちばん近い村を選ぶ
+    let nearest: Village | null = null;
+    let nearestDistance = 1.5;
+    for (const v of this.gameStateManager.getVillages()) {
+      const distance = Math.hypot(v.x - tileX, v.y - tileY);
+      if (distance <= nearestDistance) {
+        nearest = v;
+        nearestDistance = distance;
+      }
+    }
+
+    this.selectedVillage = nearest ? { x: nearest.x, y: nearest.y } : null;
+    this.renderVillages(this.gameStateManager.getVillages(), this.renderConfig);
+    uiScene?.showVillageDetail?.(this.selectedVillage);
+  }
+
+  /**
    * ホバーツールチップ作成
    */
   createHoverTooltip(): void {
@@ -912,19 +1053,17 @@ export class MapScene
 
     // ツールチップ背景
     const tooltipBg = this.add.graphics();
-    tooltipBg.fillStyle(0x000000, 0.9);
-    tooltipBg.fillRoundedRect(0, 0, 200, 100, 3);
-    tooltipBg.lineStyle(1, 0x666666, 1.0);
-    tooltipBg.strokeRoundedRect(0, 0, 200, 100, 3);
+    drawPanel(tooltipBg, 200, 100);
+    this.hoverTooltipBackground = tooltipBg;
     this.hoverTooltip.add(tooltipBg);
 
     // ツールチップテキスト
-    this.hoverTooltipText = this.add.text(5, 5, "", {
-      fontSize: "10px",
-      fontFamily: "Arial",
-      color: "#ffffff",
-      wordWrap: { width: 190 },
-    });
+    this.hoverTooltipText = this.add.text(
+      8,
+      6,
+      "",
+      createTextStyle(FONT_SIZE.small, UI_COLORS.text, { wrapWidth: 240 }),
+    );
     this.hoverTooltip.add(this.hoverTooltipText);
 
     // 初期状態では非表示
@@ -949,18 +1088,10 @@ export class MapScene
     const visualState = resourceManager.getVisualState(tile);
 
     // ツールチップ内容を作成
-    const tooltipInfo = [
-      `Tile (${tileX}, ${tileY}) - ${tile.type}`,
-      "",
-      "Resources:",
-      `Food: ${tile.resources.food.toFixed(1)}/${tile.maxResources.food}`,
-      `Wood: ${tile.resources.wood.toFixed(1)}/${tile.maxResources.wood}`,
-      `Ore: ${tile.resources.ore.toFixed(1)}/${tile.maxResources.ore}`,
-      "",
-      `Depletion: ${((1 - visualState.recoveryProgress) * 100).toFixed(0)}%`,
-    ];
+    const tooltipInfo = this.formatTileTooltip(tileX, tileY, tile, visualState);
 
     this.hoverTooltipText.setText(tooltipInfo.join("\n"));
+    this.resizeTooltipBackground();
 
     // ワールド座標でツールチップを配置
     // タイルの右上角に表示
