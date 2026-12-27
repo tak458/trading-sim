@@ -8,6 +8,7 @@ import {
 } from "../../game-systems/integration/game-state-manager";
 import type { Tile } from "../../game-systems/world/map";
 import type { Road } from "../../game-systems/world/trade";
+import { drainTradeEvents } from "../../game-systems/world/trade";
 import type { Village } from "../../game-systems/world/village";
 import type {
   CameraController,
@@ -19,13 +20,21 @@ import type {
 } from "../interfaces/renderer";
 import { createTextStyle, drawPanel, FONT_SIZE, UI_COLORS } from "../ui/theme";
 import {
+  getPathLength,
+  getPointOnPath,
   getRoadStyle,
   getSettlementLabel,
   getSettlementTier,
+  getTradeTravelMs,
+  TRADE_STYLE,
 } from "../ui/village-visuals";
 import type { UIScene } from "./ui-scene";
 
 const TILE_SIZE = 8;
+/** 「+N 食料」の文字が出ている時間（ミリ秒） */
+const TRADE_TEXT_DURATION = 1800;
+/** 荷物の点を同時に出す最大数（描画が重くならないように） */
+const MAX_TRADE_DOTS = 80;
 const MAP_SIZE = 64;
 /** ドラッグとみなす最小の移動量（ピクセル） */
 const DRAG_THRESHOLD = 4;
@@ -44,6 +53,8 @@ export class MapScene
   private collectionRangeGraphics?: Phaser.GameObjects.Graphics;
   private selectedTileGraphics?: Phaser.GameObjects.Graphics;
   private villageTexts: Phaser.GameObjects.Text[] = [];
+  // いま道を進んでいる荷物の点の数
+  private activeTradeDots = 0;
   // 選択中の村（詳細パネルに表示する）
   private selectedVillage: { x: number; y: number } | null = null;
 
@@ -125,6 +136,9 @@ export class MapScene
 
       // Update game state (separated from graphics)
       this.gameStateManager.update();
+
+      // 交易が行われたら、荷物の点と「+N 資源」を出す
+      this.showTrades();
 
       // Update graphics based on game state
       const gameTime = this.gameStateManager.getTimeManager().getGameTime();
@@ -304,6 +318,91 @@ export class MapScene
       }
       this.roadsGraphics!.strokePath();
     });
+  }
+
+  /**
+   * 新しく行われた交易を画面に出す
+   * - 荷物の点が、道の上を渡す側の村から受け取る側の村へ進む
+   * - 受け取った村の下に「+N 食料」が出て、少し沈みながら消える
+   */
+  private showTrades(): void {
+    const trades = drainTradeEvents(this.gameStateManager.getRoads());
+    if (trades.length === 0) return;
+
+    const half = TILE_SIZE / 2;
+    // 同じ村・同じ資源の分は1つの文字にまとめる
+    const received = new Map<
+      string,
+      { x: number; y: number; resource: "food" | "wood"; amount: number }
+    >();
+
+    for (const { road, event } of trades) {
+      const style = TRADE_STYLE[event.resource];
+
+      if (this.activeTradeDots < MAX_TRADE_DOTS && road.path.length > 0) {
+        const path = event.forward ? road.path : [...road.path].reverse();
+        const travelMs = getTradeTravelMs(
+          getPathLength(road.path),
+          this.gameStateManager.getTimeManager().getPerformanceStats()
+            .gameSpeed,
+        );
+        const dot = this.add.circle(0, 0, 2.5, style.color);
+        dot.setStrokeStyle(1, 0x000000);
+        dot.setDepth(15);
+        this.activeTradeDots++;
+        this.tweens.addCounter({
+          from: 0,
+          to: 1,
+          duration: travelMs,
+          onUpdate: (tween) => {
+            const p = getPointOnPath(path, tween.getValue() ?? 0);
+            dot.setPosition(p.x * TILE_SIZE + half, p.y * TILE_SIZE + half);
+          },
+          onComplete: () => {
+            dot.destroy();
+            this.activeTradeDots--;
+          },
+        });
+      }
+
+      const key = `${event.to.x},${event.to.y},${event.resource}`;
+      const entry = received.get(key);
+      if (entry) {
+        entry.amount += event.amount;
+      } else {
+        received.set(key, {
+          x: event.to.x,
+          y: event.to.y,
+          resource: event.resource,
+          amount: event.amount,
+        });
+      }
+    }
+
+    // 同じ村に複数の文字が出るときは、縦にずらして重ならないようにする
+    const rows = new Map<string, number>();
+    for (const item of received.values()) {
+      const villageKey = `${item.x},${item.y}`;
+      const row = rows.get(villageKey) ?? 0;
+      rows.set(villageKey, row + 1);
+      const style = TRADE_STYLE[item.resource];
+      const color = item.resource === "food" ? UI_COLORS.food : UI_COLORS.wood;
+      const text = this.add.text(
+        item.x * TILE_SIZE + half,
+        item.y * TILE_SIZE + TILE_SIZE + 2 + row * 7,
+        `+${item.amount} ${style.label}`,
+        createTextStyle(FONT_SIZE.small, color, { bold: true }),
+      );
+      text.setOrigin(0.5, 0);
+      text.setDepth(30);
+      this.tweens.add({
+        targets: text,
+        y: text.y + 10,
+        alpha: 0,
+        duration: TRADE_TEXT_DURATION,
+        onComplete: () => text.destroy(),
+      });
+    }
   }
 
   renderCollectionRanges(

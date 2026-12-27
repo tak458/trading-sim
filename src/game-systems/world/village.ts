@@ -10,7 +10,7 @@ import { BuildingManager } from "../population/building-manager";
 import { PopulationManager } from "../population/population-manager";
 import type { GameTime } from "../shared-types";
 import type { Tile } from "./map";
-import type { Road } from "./trade";
+import { type Road, recordTrade } from "./trade";
 
 export interface Village {
   x: number;
@@ -478,6 +478,12 @@ export async function updateVillages(
       a.storage.food--;
       b.storage.food++;
       road.usage++;
+      recordTrade(road, {
+        resource: "food",
+        amount: 1,
+        forward: true,
+        to: b,
+      });
     }
     if (
       b.storage.wood > a.storage.wood + 5 &&
@@ -486,6 +492,12 @@ export async function updateVillages(
       b.storage.wood--;
       a.storage.wood++;
       road.usage++;
+      recordTrade(road, {
+        resource: "wood",
+        amount: 1,
+        forward: false,
+        to: a,
+      });
     }
 
     // 交易が発生した場合、経済システムのストック情報を同期

@@ -6,12 +6,52 @@ import type { Village } from "./village";
 const ROAD_COST = 0.1; // 道そのもののコスト
 const NEAR_ROAD_BONUS = 0.2; // 道に隣接している場合の割引（例: land=1 → 0.8）
 
+/** 交易で動いた資源 */
+export type TradeResource = "food" | "wood";
+
+/** 1回の交易（表示側が受け取って演出に使う） */
+export interface TradeEvent {
+  resource: TradeResource;
+  amount: number;
+  /** true なら道の a から b へ、false なら b から a へ動いた */
+  forward: boolean;
+  /** 受け取った村 */
+  to: Village;
+}
+
+/** 表示側が受け取る前の交易を、たまりすぎないよう残す上限 */
+const MAX_PENDING_TRADES = 50;
+
 export interface Road {
   a: Village;
   b: Village;
   path: { x: number; y: number }[];
   usage: number;
   decay: number;
+  /** まだ表示側が受け取っていない交易 */
+  pendingTrades: TradeEvent[];
+}
+
+/** 道に交易を1回記録する */
+export function recordTrade(road: Road, event: TradeEvent): void {
+  if (road.pendingTrades.length >= MAX_PENDING_TRADES) {
+    road.pendingTrades.shift();
+  }
+  road.pendingTrades.push(event);
+}
+
+/** 記録された交易をすべて取り出す（取り出した分は道から消える） */
+export function drainTradeEvents(
+  roads: Road[],
+): { road: Road; event: TradeEvent }[] {
+  const result: { road: Road; event: TradeEvent }[] = [];
+  for (const road of roads) {
+    for (const event of road.pendingTrades) {
+      result.push({ road, event });
+    }
+    road.pendingTrades.length = 0;
+  }
+  return result;
 }
 
 // buildRoads内の経路生成をA*に変更
@@ -44,7 +84,14 @@ export function buildRoads(map: Tile[][], villages: Village[]): Road[] {
         { x: villageB.x, y: villageB.y },
         roadMask,
       );
-      roads.push({ a: villageA, b: villageB, path, usage: 0, decay: 0 });
+      roads.push({
+        a: villageA,
+        b: villageB,
+        path,
+        usage: 0,
+        decay: 0,
+        pendingTrades: [],
+      });
       markRoad(path);
     }
   }
