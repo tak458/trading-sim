@@ -280,44 +280,6 @@ export class PopulationManager {
   }
 
   /**
-   * 村の人口統計情報を取得
-   * @param village 対象の村
-   * @returns 人口統計情報
-   */
-  getPopulationStats(village: Village): {
-    currentPopulation: number;
-    foodConsumption: number;
-    canGrow: boolean;
-    shouldDecline: boolean;
-    populationTrend: "growing" | "stable" | "declining";
-  } {
-    const currentConsumption = this.calculateFoodConsumption(
-      village.population,
-    );
-    const canGrow = this.canPopulationGrow(village);
-    const shouldDecline = this.shouldPopulationDecrease(village);
-
-    // 人口トレンドを履歴から判定
-    let trend: "growing" | "stable" | "declining" = "stable";
-    if (village.populationHistory.length >= 3) {
-      const recent = village.populationHistory.slice(-3);
-      const isGrowing = recent[2] > recent[0];
-      const isDeclining = recent[2] < recent[0];
-
-      if (isGrowing) trend = "growing";
-      else if (isDeclining) trend = "declining";
-    }
-
-    return {
-      currentPopulation: village.population,
-      foodConsumption: currentConsumption,
-      canGrow,
-      shouldDecline,
-      populationTrend: trend,
-    };
-  }
-
-  /**
    * 次回食料消費時刻を計算
    * @param currentTime 現在時刻（ティック）
    * @param config 需給設定

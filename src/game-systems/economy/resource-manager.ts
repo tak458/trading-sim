@@ -37,14 +37,6 @@ export class ResourceManager {
   }
 
   /**
-   * フレーム数を更新（後方互換性のため残す）
-   * @deprecated TimeManagerのupdateTickを使用してください
-   */
-  updateFrame(): void {
-    this.currentTick++;
-  }
-
-  /**
    * タイルから資源を採取し、消耗状態を更新
    * @param tile 採取対象のタイル
    * @param resourceType 採取する資源タイプ
@@ -285,23 +277,5 @@ export class ResourceManager {
     return this.settingsManager.updateSettings({
       resources: newConfig,
     });
-  }
-
-  /**
-   * プリセット設定を適用（統合設定システム経由）
-   */
-  applyPreset(_presetName: string): boolean {
-    // プリセットは統合設定システムで管理されているため、
-    // applySettingsPreset関数を使用することを推奨
-    return false; // この機能は統合設定システムに移行
-  }
-
-  /**
-   * 現在の設定を検証
-   */
-  validateCurrentConfig(): SettingsValidationResult {
-    return this.settingsManager.validateSettings(
-      this.settingsManager.getSettings(),
-    );
   }
 }

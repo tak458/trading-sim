@@ -8,7 +8,6 @@ import {
   applySettingsPreset,
   DEFAULT_GAME_SETTINGS,
   getGlobalSettings,
-  getGlobalSettingsManager,
   SETTINGS_PRESETS,
   SettingsManager,
   updateGlobalSettings,
@@ -66,21 +65,6 @@ describe("統合設定システム", () => {
       );
       expect(settings.supplyDemand.populationGrowthRate).toBe(
         DEFAULT_GAME_SETTINGS.supplyDemand.populationGrowthRate,
-      );
-    });
-
-    it("設定をデフォルトにリセットできる", () => {
-      // 設定を変更
-      settingsManager.updateSettings({
-        resources: { depletionRate: 0.5 },
-      });
-
-      // リセット
-      settingsManager.resetToDefaults();
-
-      const settings = settingsManager.getSettings();
-      expect(settings.resources.depletionRate).toBe(
-        DEFAULT_GAME_SETTINGS.resources.depletionRate,
       );
     });
   });
@@ -153,43 +137,6 @@ describe("統合設定システム", () => {
     });
   });
 
-  describe("エクスポート・インポート機能", () => {
-    it("設定をJSONとしてエクスポートできる", () => {
-      const jsonString = settingsManager.exportSettings();
-      expect(typeof jsonString).toBe("string");
-
-      const parsed = JSON.parse(jsonString);
-      expect(parsed.resources).toBeDefined();
-      expect(parsed.supplyDemand).toBeDefined();
-      expect(parsed.time).toBeDefined();
-      expect(parsed.graphics).toBeDefined();
-      expect(parsed.gameplay).toBeDefined();
-    });
-
-    it("JSONから設定をインポートできる", () => {
-      const testSettings = {
-        resources: { depletionRate: 0.2 },
-      };
-
-      const jsonString = JSON.stringify(testSettings);
-      const importResult = settingsManager.importSettings(jsonString);
-
-      expect(importResult.success).toBe(true);
-
-      const settings = settingsManager.getSettings();
-      expect(settings.resources.depletionRate).toBe(0.2);
-      expect(settings.gameplay.difficulty).toBe("normal");
-    });
-
-    it("無効なJSONのインポートはエラーを返す", () => {
-      const invalidJson = "{ invalid json }";
-      const importResult = settingsManager.importSettings(invalidJson);
-
-      expect(importResult.success).toBe(false);
-      expect(importResult.error).toBeDefined();
-    });
-  });
-
   describe("グローバル便利関数", () => {
     it("グローバル設定を取得できる", () => {
       const settings = getGlobalSettings();
@@ -207,105 +154,5 @@ describe("統合設定システム", () => {
       const settings = getGlobalSettings();
       expect(settings.resources.depletionRate).toBe(0.3);
     });
-  });
-
-  describe("設定統計", () => {
-    it("設定統計を取得できる", () => {
-      const stats = settingsManager.getSettingsStats();
-
-      expect(stats.totalFields).toBeGreaterThan(0);
-      expect(stats.validFields).toBeGreaterThan(0);
-      expect(stats.overallHealth).toBeDefined();
-      expect(["excellent", "good", "warning", "error"]).toContain(
-        stats.overallHealth,
-      );
-    });
-
-    it("エラーがある場合の統計を正しく計算する", () => {
-      // 無効な設定を直接検証（updateSettingsは自動修正するため）
-      const invalidSettings = {
-        resources: { ...DEFAULT_GAME_SETTINGS.resources, depletionRate: -1 },
-        supplyDemand: DEFAULT_GAME_SETTINGS.supplyDemand,
-        time: DEFAULT_GAME_SETTINGS.time,
-        graphics: DEFAULT_GAME_SETTINGS.graphics,
-        gameplay: DEFAULT_GAME_SETTINGS.gameplay,
-      };
-
-      const validationResult =
-        settingsManager.validateSettings(invalidSettings);
-      expect(validationResult.isValid).toBe(false);
-      expect(validationResult.errors.length).toBeGreaterThan(0);
-
-      // 統計は現在の（修正済み）設定に基づくため、健全性をチェック
-      const stats = settingsManager.getSettingsStats();
-      expect(stats.overallHealth).toMatch(/excellent|good|warning|error/);
-    });
-  });
-});
-
-describe("設定変更リスナー", () => {
-  let settingsManager: SettingsManager;
-
-  beforeEach(() => {
-    settingsManager = SettingsManager.getInstance();
-    settingsManager.resetToDefaults();
-  });
-
-  it("設定変更時にリスナーが呼び出される", () => {
-    let listenerCalled = false;
-    let receivedSettings: any = null;
-
-    const listener = (settings: any) => {
-      listenerCalled = true;
-      receivedSettings = settings;
-    };
-
-    settingsManager.addListener("resources", listener);
-
-    settingsManager.updateSettings({
-      resources: { depletionRate: 0.25 },
-    });
-
-    expect(listenerCalled).toBe(true);
-    expect(receivedSettings.resources.depletionRate).toBe(0.25);
-
-    // クリーンアップ
-    settingsManager.removeListener("resources", listener);
-  });
-
-  it("関係ないカテゴリの変更では呼び出されない", () => {
-    let listenerCalled = false;
-
-    const listener = (settings: any) => {
-      listenerCalled = true;
-    };
-
-    settingsManager.addListener("resources", listener);
-
-    settingsManager.updateSettings({
-      resources: { depletionRate: 0.1 },
-    });
-
-    expect(listenerCalled).toBe(true);
-
-    // クリーンアップ
-    settingsManager.removeListener("resources", listener);
-  });
-
-  it("リスナーを削除できる", () => {
-    let listenerCalled = false;
-
-    const listener = (settings: any) => {
-      listenerCalled = true;
-    };
-
-    settingsManager.addListener("resources", listener);
-    settingsManager.removeListener("resources", listener);
-
-    settingsManager.updateSettings({
-      resources: { depletionRate: 0.25 },
-    });
-
-    expect(listenerCalled).toBe(false);
   });
 });

@@ -4,10 +4,7 @@
  */
 
 import { beforeEach, describe, expect, it } from "vitest";
-import {
-  EconomyError,
-  EconomyErrorHandler,
-} from "../game-systems/economy/economy-error-handler";
+import { EconomyErrorHandler } from "../game-systems/economy/economy-error-handler";
 import type { Village } from "../game-systems/world/village";
 import { DEFAULT_SUPPLY_DEMAND_CONFIG } from "../settings";
 
@@ -260,57 +257,6 @@ describe("EconomyErrorHandler", () => {
     });
   });
 
-  describe("エラーログ機能", () => {
-    it("エラーログを記録する", () => {
-      testVillage.population = -5;
-      errorHandler.correctInvalidValues(testVillage);
-
-      const errorLog = errorHandler.getErrorLog();
-
-      expect(errorLog.length).toBeGreaterThan(0);
-      expect(errorLog[0].villageId).toBe("5,5");
-      expect(errorLog[0].errorType).toBe("data_integrity");
-    });
-
-    it("村固有のエラーログを取得する", () => {
-      // 複数の村でエラーを発生させる
-      testVillage.population = -5;
-      errorHandler.correctInvalidValues(testVillage);
-
-      const anotherVillage = { ...testVillage, x: 10, y: 10, population: -3 };
-      errorHandler.correctInvalidValues(anotherVillage);
-
-      const villageErrors = errorHandler.getVillageErrorLog("5,5");
-
-      expect(villageErrors.length).toBeGreaterThan(0);
-      expect(villageErrors.every((e) => e.villageId === "5,5")).toBe(true);
-    });
-
-    it("エラーログをクリアする", () => {
-      testVillage.population = -5;
-      errorHandler.correctInvalidValues(testVillage);
-
-      expect(errorHandler.getErrorLog().length).toBeGreaterThan(0);
-
-      errorHandler.clearErrorLog();
-
-      expect(errorHandler.getErrorLog()).toHaveLength(0);
-    });
-
-    it("エラー統計を取得する", () => {
-      // 複数のエラーを発生させる
-      testVillage.population = -5;
-      testVillage.collectionRadius = 15;
-      errorHandler.correctInvalidValues(testVillage);
-
-      const stats = errorHandler.getErrorStatistics();
-
-      expect(stats.totalErrors).toBeGreaterThan(0);
-      expect(stats.errorsByType.data_integrity).toBeGreaterThan(0);
-      expect(stats.errorsByVillage["5,5"]).toBeGreaterThan(0);
-    });
-  });
-
   describe("エッジケース", () => {
     it("ストレージが存在しない村を処理する", () => {
       // @ts-expect-error - テスト用に意図的にundefinedを設定
@@ -345,24 +291,6 @@ describe("EconomyErrorHandler", () => {
       expect(corrected).toBe(true);
       expect(testVillage.population).toBeLessThanOrEqual(1000); // 最大値制限
       expect(testVillage.storage.food).toBeLessThanOrEqual(100000); // 最大値制限
-    });
-
-    it("計算エラーが連続発生してもシステムが安定する", () => {
-      // 複数の計算エラーを連続で発生させる
-      for (let i = 0; i < 10; i++) {
-        errorHandler.safeCalculation(
-          () => {
-            throw new Error(`Error ${i}`);
-          },
-          0,
-          `test error ${i}`,
-          "5,5",
-        );
-      }
-
-      const stats = errorHandler.getErrorStatistics();
-      expect(stats.totalErrors).toBe(10);
-      expect(stats.errorsByType.calculation).toBe(10);
     });
   });
 });

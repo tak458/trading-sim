@@ -987,14 +987,6 @@ export class MapScene
     return this.gameStateManager.getTimeManager();
   }
 
-  getResourceInfoState() {
-    return this.gameStateManager.getDisplayState().resourceInfoState;
-  }
-
-  getDivineState() {
-    return this.gameStateManager.getDisplayState().divineState;
-  }
-
   getSelectedTileInfo() {
     return this.gameStateManager.getSelectedTileInfo();
   }
@@ -1025,14 +1017,5 @@ export class MapScene
     state: Partial<DisplayState["resourceInfoState"]>,
   ): void {
     this.gameStateManager.setResourceInfoState(state);
-  }
-
-  // Focus camera on a specific tile
-  focusOnTile(tileX: number, tileY: number): void {
-    const worldX =
-      tileX * this.renderConfig.tileSize + this.renderConfig.tileSize / 2;
-    const worldY =
-      tileY * this.renderConfig.tileSize + this.renderConfig.tileSize / 2;
-    this.centerOn(worldX, worldY);
   }
 }

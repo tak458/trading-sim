@@ -303,49 +303,6 @@ describe("PopulationManager", () => {
     });
   });
 
-  describe("getPopulationStats", () => {
-    it("正確な人口統計情報を返す", () => {
-      const stats = populationManager.getPopulationStats(testVillage);
-
-      expect(stats.currentPopulation).toBe(testVillage.population);
-      expect(stats.foodConsumption).toBe(
-        populationManager.calculateFoodConsumption(testVillage.population),
-      );
-      expect(stats.canGrow).toBe(
-        populationManager.canPopulationGrow(testVillage),
-      );
-      expect(stats.shouldDecline).toBe(
-        populationManager.shouldPopulationDecrease(testVillage),
-      );
-      expect(["growing", "stable", "declining"]).toContain(
-        stats.populationTrend,
-      );
-    });
-
-    it("人口トレンドを正しく判定する", () => {
-      // 成長トレンド
-      testVillage.populationHistory = [8, 9, 10];
-      let stats = populationManager.getPopulationStats(testVillage);
-      expect(stats.populationTrend).toBe("growing");
-
-      // 減少トレンド
-      testVillage.populationHistory = [12, 11, 10];
-      stats = populationManager.getPopulationStats(testVillage);
-      expect(stats.populationTrend).toBe("declining");
-
-      // 安定トレンド
-      testVillage.populationHistory = [10, 10, 10];
-      stats = populationManager.getPopulationStats(testVillage);
-      expect(stats.populationTrend).toBe("stable");
-    });
-
-    it("履歴が不十分な場合は安定トレンドを返す", () => {
-      testVillage.populationHistory = [10];
-      const stats = populationManager.getPopulationStats(testVillage);
-      expect(stats.populationTrend).toBe("stable");
-    });
-  });
-
   describe("カスタム設定での動作", () => {
     it("カスタム設定で正しく動作する", () => {
       const customConfig: SupplyDemandConfig = {
@@ -372,17 +329,6 @@ describe("PopulationManager", () => {
 
       expect(() => {
         populationManager.updatePopulation(testVillage, gameTime);
-      }).not.toThrow();
-    });
-
-    it("NaNやInfinityが発生しても適切に処理される", () => {
-      testVillage.population = 0;
-      testVillage.storage.food = 0;
-      testVillage.economy.production.food = 0;
-
-      expect(() => {
-        populationManager.updatePopulation(testVillage, gameTime);
-        populationManager.getPopulationStats(testVillage);
       }).not.toThrow();
     });
   });

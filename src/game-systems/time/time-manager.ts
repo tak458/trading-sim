@@ -144,41 +144,6 @@ export class TimeManager {
   }
 
   /**
-   * 指定ティック後にイベントをスケジュール
-   */
-  scheduleEvent(ticksFromNow: number, callback: () => void): void {
-    const targetTick = this.gameTime.totalTicks + ticksFromNow;
-
-    if (!this.scheduledEvents.has(targetTick)) {
-      this.scheduledEvents.set(targetTick, []);
-    }
-
-    this.scheduledEvents.get(targetTick)!.push(callback);
-  }
-
-  /**
-   * 間隔イベントを登録
-   */
-  registerIntervalEvent(
-    key: string,
-    interval: number,
-    callback: () => void,
-  ): void {
-    this.intervalEvents.set(key, {
-      callback,
-      interval,
-      lastTick: this.gameTime.totalTicks,
-    });
-  }
-
-  /**
-   * 間隔イベントを削除
-   */
-  unregisterIntervalEvent(key: string): void {
-    this.intervalEvents.delete(key);
-  }
-
-  /**
    * 特定の間隔でイベントが実行されるべきかチェック
    */
   shouldExecuteInterval(interval: number, offset: number = 0): boolean {
@@ -252,17 +217,6 @@ export class TimeManager {
     this.config.gameSpeed = Math.max(0.1, Math.min(10.0, speed)); // 0.1x - 10x の範囲
     this.tickInterval =
       1000 / this.config.ticksPerSecond / this.config.gameSpeed;
-  }
-
-  /**
-   * 時間を一時停止/再開
-   */
-  pause(): void {
-    this.setGameSpeed(0);
-  }
-
-  resume(speed: number = 1.0): void {
-    this.setGameSpeed(speed);
   }
 
   /**

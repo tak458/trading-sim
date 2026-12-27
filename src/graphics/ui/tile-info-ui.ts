@@ -124,11 +124,6 @@ export class TileInfoUI {
     this.panel.setPosition(x, y);
   }
 
-  /** パネルの上端（画面座標） */
-  getTop(): number {
-    return this.panel.y;
-  }
-
   /** 画面上の点がパネルの中にあるか */
   contains(screenX: number, screenY: number): boolean {
     if (!this.panel.visible) return false;

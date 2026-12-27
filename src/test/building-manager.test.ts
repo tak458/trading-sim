@@ -256,29 +256,6 @@ describe("BuildingManager", () => {
     });
   });
 
-  describe("getBuildingStats", () => {
-    it("正しい建物統計情報を返す", () => {
-      mockVillage.storage.wood = 100;
-      mockVillage.storage.ore = 50;
-
-      const stats = buildingManager.getBuildingStats(mockVillage);
-
-      expect(stats.currentCount).toBe(mockVillage.economy.buildings.count);
-      expect(stats.targetCount).toBe(mockVillage.economy.buildings.targetCount);
-      expect(stats.constructionQueue).toBe(
-        mockVillage.economy.buildings.constructionQueue,
-      );
-      expect(stats.canBuild).toBe(true);
-      expect(stats.buildingCost.wood).toBe(
-        DEFAULT_SUPPLY_DEMAND_CONFIG.buildingWoodCost,
-      );
-      expect(stats.buildingCost.ore).toBe(
-        DEFAULT_SUPPLY_DEMAND_CONFIG.buildingOreCost,
-      );
-      expect(stats.maxBuildable).toBeGreaterThan(0);
-    });
-  });
-
   describe("統合テスト", () => {
     it("人口増加に伴う建物建設の完全なフロー", () => {
       // 要件 3.1, 3.2, 3.3, 3.4 の統合テスト

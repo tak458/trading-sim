@@ -1,5 +1,6 @@
 // src/test/divine-intervention.test.ts
 import { beforeEach, describe, expect, it } from "vitest";
+import { advanceTick } from "@/test/helpers";
 import { ResourceManager } from "../game-systems/economy/resource-manager";
 import { generateMap, type Tile } from "../game-systems/world/map";
 
@@ -175,8 +176,8 @@ describe("Divine Intervention", () => {
       const originalTime = tile.lastHarvestTime;
 
       // フレームを進める
-      resourceManager.updateFrame();
-      resourceManager.updateFrame();
+      advanceTick(resourceManager);
+      advanceTick(resourceManager);
 
       // 神の介入を実行
       resourceManager.divineIntervention(

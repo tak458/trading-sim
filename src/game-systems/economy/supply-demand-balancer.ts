@@ -8,7 +8,7 @@ import {
   type SupplyDemandConfig,
 } from "../../settings";
 import type { Village } from "../world/village";
-import type { SupplyDemandLevel, SupplyDemandStatus } from "./village-economy";
+import type { SupplyDemandLevel } from "./village-economy";
 
 /**
  * 資源タイプを表す型
@@ -51,36 +51,6 @@ export class SupplyDemandBalancer {
 
   constructor(config: SupplyDemandConfig = DEFAULT_SUPPLY_DEMAND_CONFIG) {
     this.config = config;
-  }
-
-  /**
-   * 各資源の余剰・不足状況を判定
-   * 要件 6.1: システムが村の状態を評価する時に各村の資源余剰・不足状況を判定する
-   * @param village 対象の村
-   * @returns 村の需給バランス状況
-   */
-  evaluateVillageBalance(village: Village): SupplyDemandStatus {
-    const production = village.economy.production;
-    const consumption = village.economy.consumption;
-    const stock = village.economy.stock;
-
-    return {
-      food: this.evaluateResourceBalance(
-        production.food,
-        consumption.food,
-        stock.food,
-      ),
-      wood: this.evaluateResourceBalance(
-        production.wood,
-        consumption.wood,
-        stock.wood,
-      ),
-      ore: this.evaluateResourceBalance(
-        production.ore,
-        consumption.ore,
-        stock.ore,
-      ),
-    };
   }
 
   /**
@@ -196,68 +166,6 @@ export class SupplyDemandBalancer {
   }
 
   /**
-   * 近隣村からの供給可能性を評価
-   * 要件 6.3: 村で資源不足が発生している時にシステムは近隣村からの供給可能性を評価する
-   * @param shortageVillage 不足している村
-   * @param potentialSuppliers 供給候補の村のリスト
-   * @param resourceType 対象の資源タイプ
-   * @param maxDistance 最大供給距離
-   * @returns 供給可能性のある村のリスト（距離順）
-   */
-  evaluateSupplyPossibility(
-    shortageVillage: Village,
-    potentialSuppliers: Village[],
-    resourceType: ResourceType,
-    maxDistance: number = 10,
-  ): Array<{
-    supplier: Village;
-    distance: number;
-    availableSupply: number;
-    supplyCapacity: number;
-  }> {
-    const nearbySuppliers = potentialSuppliers
-      .filter((supplier) => {
-        // 自分自身は除外
-        if (supplier === shortageVillage) return false;
-
-        // 距離チェック
-        const distance = this.calculateDistance(shortageVillage, supplier);
-        if (distance > maxDistance) return false;
-
-        // 該当資源で余剰があるかチェック
-        const supplierBalance =
-          supplier.economy.supplyDemandStatus[resourceType];
-        return supplierBalance === "surplus";
-      })
-      .map((supplier) => {
-        const distance = this.calculateDistance(shortageVillage, supplier);
-        const production = supplier.economy.production[resourceType];
-        const consumption = supplier.economy.consumption[resourceType];
-        const stock = supplier.economy.stock[resourceType];
-
-        // 供給可能量を計算（余剰生産量 + 余剰ストック）
-        const netProduction = Math.max(0, production - consumption);
-        const excessStock = Math.max(0, stock - consumption * 3); // 3日分は保持
-        const availableSupply = netProduction + excessStock * 0.1; // ストックの10%まで供給可能
-
-        // 供給能力（距離による減衰を考慮）
-        const distanceDecay = Math.max(0.1, 1 - distance / maxDistance);
-        const supplyCapacity = availableSupply * distanceDecay;
-
-        return {
-          supplier,
-          distance,
-          availableSupply,
-          supplyCapacity,
-        };
-      })
-      .filter((item) => item.supplyCapacity > 0)
-      .sort((a, b) => b.supplyCapacity - a.supplyCapacity); // 供給能力順でソート
-
-    return nearbySuppliers;
-  }
-
-  /**
    * 個別資源の需給バランスを評価
    * @param production 生産量
    * @param consumption 消費量
@@ -341,17 +249,5 @@ export class SupplyDemandBalancer {
       status.wood === "critical" ||
       status.ore === "critical"
     );
-  }
-
-  /**
-   * 2つの村間の距離を計算
-   * @param village1 村1
-   * @param village2 村2
-   * @returns ユークリッド距離
-   */
-  private calculateDistance(village1: Village, village2: Village): number {
-    const dx = village1.x - village2.x;
-    const dy = village1.y - village2.y;
-    return Math.sqrt(dx * dx + dy * dy);
   }
 }

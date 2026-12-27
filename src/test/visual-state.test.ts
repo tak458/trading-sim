@@ -1,5 +1,6 @@
 // src/test/visual-state.test.ts
 import { beforeEach, describe, expect, it } from "vitest";
+import { advanceTick } from "@/test/helpers";
 import { ResourceManager } from "../game-systems/economy/resource-manager";
 import type { Tile } from "../game-systems/world/map";
 
@@ -94,7 +95,7 @@ describe("視覚状態システム", () => {
 
       // フレームを進める
       for (let i = 0; i < 50; i++) {
-        resourceManager.updateFrame();
+        advanceTick(resourceManager);
       }
 
       const visualState = resourceManager.getVisualState(testTile);
@@ -122,7 +123,7 @@ describe("視覚状態システム", () => {
 
       // 時間を進める（資源変化なし）
       for (let i = 0; i < 100; i++) {
-        resourceManager.updateFrame();
+        advanceTick(resourceManager);
         resourceManager.updateRecovery(testTile);
       }
 

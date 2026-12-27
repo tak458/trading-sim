@@ -3,7 +3,6 @@
  * 全要件の統合と最適化を行う
  */
 
-import type { VillageStatusUI } from "../../graphics/ui/village-status-ui";
 import {
   DEFAULT_SUPPLY_DEMAND_CONFIG,
   type SupplyDemandConfig,
@@ -76,7 +75,6 @@ export class FinalIntegrationSystem {
 
   // 統合状態
   private integrationStatus: SystemIntegrationStatus;
-  private testResults: IntegrationTestResult[] = [];
   private healthCheckHistory: SystemHealthCheck[] = [];
 
   // 設定
@@ -218,41 +216,6 @@ export class FinalIntegrationSystem {
   }
 
   /**
-   * UI更新の最適化制御
-   * @param villageStatusUI 村状態UI
-   * @param villages 村のリスト
-   * @param forceUpdate 強制更新フラグ
-   */
-  updateUI(
-    villageStatusUI: VillageStatusUI,
-    villages: Village[],
-    forceUpdate: boolean = false,
-  ): void {
-    try {
-      // UI更新頻度の最適化
-      if (forceUpdate || this.performanceOptimizer.shouldUpdateUI("status")) {
-        const uiUpdateStartTime = performance.now();
-
-        villageStatusUI.updateVillageStatus(villages, forceUpdate);
-
-        const uiUpdateTime = performance.now() - uiUpdateStartTime;
-        this.performanceOptimizer.markUIUpdated("status");
-
-        // UI更新時間の監視
-        if (uiUpdateTime > 20) {
-          // 20ms以上かかった場合は警告
-          console.warn(
-            `Final Integration System: Slow UI update detected (${uiUpdateTime.toFixed(2)}ms)`,
-          );
-        }
-      }
-    } catch (error) {
-      console.error("Final Integration System: UI update error:", error);
-      this.integrationStatus.errorCount++;
-    }
-  }
-
-  /**
    * 村テキスト更新の最適化制御
    * @param updateCallback 更新コールバック関数
    */
@@ -299,7 +262,6 @@ export class FinalIntegrationSystem {
     // システム統合テスト
     tests.push(await this.testSystemIntegration());
 
-    this.testResults = tests;
     return tests;
   }
 
@@ -981,40 +943,8 @@ export class FinalIntegrationSystem {
     });
   }
 
-  // Getter methods
-  getIntegrationStatus(): SystemIntegrationStatus {
-    return { ...this.integrationStatus };
-  }
-
-  getTestResults(): IntegrationTestResult[] {
-    return [...this.testResults];
-  }
-
-  getHealthCheckHistory(): SystemHealthCheck[] {
-    return [...this.healthCheckHistory];
-  }
-
   getPerformanceMetrics(): PerformanceMetrics {
     return this.performanceOptimizer.getPerformanceMetrics();
-  }
-
-  getSystemStatistics() {
-    return {
-      totalVillagesProcessed: this.totalVillagesProcessed,
-      totalErrorsHandled: this.totalErrorsHandled,
-      systemUptime: Date.now() - this.systemStartTime,
-      integrationStatus: this.integrationStatus,
-    };
-  }
-
-  // System control methods
-  resetSystem(): void {
-    this.performanceOptimizer.reset();
-    this.integrationStatus.errorCount = 0;
-    this.integrationStatus.warningCount = 0;
-    this.totalErrorsHandled = 0;
-    this.testResults = [];
-    this.healthCheckHistory = [];
   }
 
   updateOptimizationConfig(newConfig: Partial<OptimizationConfig>): void {

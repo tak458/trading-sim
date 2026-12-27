@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { advanceTick } from "@/test/helpers";
 import { ResourceManager } from "../game-systems/economy/resource-manager";
 import { generateMap } from "../game-systems/world/map";
 import { buildRoads, updateRoads } from "../game-systems/world/trade";
@@ -27,7 +28,7 @@ describe("Integration Tests", () => {
 
       // シミュレーション実行（複数フレーム）
       for (let frame = 0; frame < 100; frame++) {
-        resourceManager.updateFrame();
+        advanceTick(resourceManager);
 
         // 資源回復処理
         for (let y = 0; y < mapSize; y++) {
@@ -95,7 +96,7 @@ describe("Integration Tests", () => {
 
       // 長時間経過させて回復を確認
       for (let frame = 0; frame < 1000; frame++) {
-        resourceManager.updateFrame();
+        advanceTick(resourceManager);
         for (let y = 0; y < 5; y++) {
           for (let x = 0; x < 5; x++) {
             resourceManager.updateRecovery(map[y][x]);

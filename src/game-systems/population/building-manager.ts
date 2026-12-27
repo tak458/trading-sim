@@ -296,27 +296,4 @@ export class BuildingManager {
       );
     }
   }
-
-  /**
-   * 村の建物統計情報を取得
-   * @param village 対象の村
-   * @returns 建物統計情報
-   */
-  getBuildingStats(village: Village): {
-    currentCount: number;
-    targetCount: number;
-    constructionQueue: number;
-    canBuild: boolean;
-    buildingCost: BuildingCost;
-    maxBuildable: number;
-  } {
-    return {
-      currentCount: village.economy.buildings.count,
-      targetCount: village.economy.buildings.targetCount,
-      constructionQueue: village.economy.buildings.constructionQueue,
-      canBuild: this.canBuildBuilding(village),
-      buildingCost: this.calculateBuildingCost(),
-      maxBuildable: this.calculateMaxBuildableBuildings(village),
-    };
-  }
 }

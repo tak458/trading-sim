@@ -134,8 +134,6 @@ const TIME_CONSTRAINTS: Record<keyof TimeConfig, SettingsConstraints | null> = {
 export class SettingsManager {
   private static instance: SettingsManager | null = null;
   private settings: GameSettings;
-  private listeners: Map<string, ((settings: GameSettings) => void)[]> =
-    new Map();
 
   private constructor(initialSettings?: PartialGameSettings) {
     this.settings = this.mergeWithDefaults(initialSettings || {});
@@ -184,11 +182,7 @@ export class SettingsManager {
 
     if (validationResult.isValid || validationResult.correctedSettings) {
       const newSettings = validationResult.correctedSettings || mergedSettings;
-      const oldSettings = this.settings;
       this.settings = newSettings;
-
-      // 変更通知
-      this.notifyListeners(oldSettings, newSettings);
     }
 
     return validationResult;
@@ -198,42 +192,7 @@ export class SettingsManager {
    * 設定をデフォルト値にリセット
    */
   resetToDefaults(): void {
-    const oldSettings = this.settings;
     this.settings = JSON.parse(JSON.stringify(DEFAULT_GAME_SETTINGS));
-    this.notifyListeners(oldSettings, this.settings);
-  }
-
-  /**
-   * 設定変更リスナーを追加
-   * @param category 監視する設定カテゴリ
-   * @param listener 変更時に呼び出される関数
-   */
-  addListener(
-    category: keyof GameSettings,
-    listener: (settings: GameSettings) => void,
-  ): void {
-    if (!this.listeners.has(category)) {
-      this.listeners.set(category, []);
-    }
-    this.listeners.get(category)!.push(listener);
-  }
-
-  /**
-   * 設定変更リスナーを削除
-   * @param category 設定カテゴリ
-   * @param listener 削除する関数
-   */
-  removeListener(
-    category: keyof GameSettings,
-    listener: (settings: GameSettings) => void,
-  ): void {
-    const categoryListeners = this.listeners.get(category);
-    if (categoryListeners) {
-      const index = categoryListeners.indexOf(listener);
-      if (index !== -1) {
-        categoryListeners.splice(index, 1);
-      }
-    }
   }
 
   /**
@@ -299,91 +258,6 @@ export class SettingsManager {
     };
   }
 
-  /**
-   * 設定値をサニタイズ（無効な値を修正）
-   * @param settings サニタイズする設定
-   * @returns サニタイズされた設定
-   */
-  sanitizeSettings(settings: PartialGameSettings): GameSettings {
-    const mergedSettings = this.mergeWithDefaults(settings);
-    const validationResult = this.validateSettings(mergedSettings);
-
-    return validationResult.correctedSettings || mergedSettings;
-  }
-
-  /**
-   * 設定をJSONとしてエクスポート
-   * @returns JSON文字列
-   */
-  exportSettings(): string {
-    return JSON.stringify(this.settings, null, 2);
-  }
-
-  /**
-   * JSONから設定をインポート
-   * @param jsonString JSON文字列
-   * @returns インポート結果
-   */
-  importSettings(jsonString: string): {
-    success: boolean;
-    error?: string;
-    validationResult?: SettingsValidationResult;
-  } {
-    try {
-      const importedSettings = JSON.parse(jsonString) as PartialGameSettings;
-      const validationResult = this.updateSettings(importedSettings);
-
-      return {
-        success:
-          validationResult.isValid ||
-          validationResult.correctedSettings !== undefined,
-        validationResult,
-      };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : "不明なエラー",
-      };
-    }
-  }
-
-  /**
-   * 設定の統計情報を取得
-   * @returns 設定統計
-   */
-  getSettingsStats(): {
-    totalFields: number;
-    validFields: number;
-    warningFields: number;
-    errorFields: number;
-    overallHealth: "excellent" | "good" | "warning" | "error";
-  } {
-    const validationResult = this.validateSettings(this.settings);
-    const totalFields = this.countTotalFields(this.settings);
-    const errorFields = validationResult.errors.length;
-    const warningFields = validationResult.warnings.length;
-    const validFields = totalFields - errorFields;
-
-    let overallHealth: "excellent" | "good" | "warning" | "error";
-    if (errorFields > 0) {
-      overallHealth = "error";
-    } else if (warningFields > 5) {
-      overallHealth = "warning";
-    } else if (warningFields > 0) {
-      overallHealth = "good";
-    } else {
-      overallHealth = "excellent";
-    }
-
-    return {
-      totalFields,
-      validFields,
-      warningFields,
-      errorFields,
-      overallHealth,
-    };
-  }
-
   // プライベートメソッド
 
   private mergeWithDefaults(
@@ -412,83 +286,6 @@ export class SettingsManager {
       graphics: { ...current.graphics, ...partial.graphics },
       gameplay: { ...current.gameplay, ...partial.gameplay },
     };
-  }
-
-  private notifyListeners(
-    oldSettings: GameSettings,
-    newSettings: GameSettings,
-  ): void {
-    // 変更されたカテゴリを検出
-    const changedCategories: (keyof GameSettings)[] = [];
-
-    if (
-      JSON.stringify(oldSettings.resources) !==
-      JSON.stringify(newSettings.resources)
-    ) {
-      changedCategories.push("resources");
-    }
-    if (
-      JSON.stringify(oldSettings.supplyDemand) !==
-      JSON.stringify(newSettings.supplyDemand)
-    ) {
-      changedCategories.push("supplyDemand");
-    }
-    if (JSON.stringify(oldSettings.time) !== JSON.stringify(newSettings.time)) {
-      changedCategories.push("time");
-    }
-    if (
-      JSON.stringify(oldSettings.graphics) !==
-      JSON.stringify(newSettings.graphics)
-    ) {
-      changedCategories.push("graphics");
-    }
-    if (
-      JSON.stringify(oldSettings.gameplay) !==
-      JSON.stringify(newSettings.gameplay)
-    ) {
-      changedCategories.push("gameplay");
-    }
-
-    // 該当するリスナーに通知
-    changedCategories.forEach((category) => {
-      const categoryListeners = this.listeners.get(category);
-      if (categoryListeners) {
-        for (const listener of categoryListeners) {
-          listener(newSettings);
-        }
-      }
-    });
-  }
-
-  private countTotalFields(settings: GameSettings): number {
-    let count = 0;
-
-    // 各カテゴリのフィールド数をカウント（ネストした構造も考慮）
-    count += this.countObjectFields(settings.resources);
-    count += this.countObjectFields(settings.supplyDemand);
-    count += this.countObjectFields(settings.time);
-    count += this.countObjectFields(settings.graphics);
-    count += this.countObjectFields(settings.gameplay);
-
-    return count;
-  }
-
-  private countObjectFields(obj: any): number {
-    let count = 0;
-    for (const key in obj) {
-      if (Object.hasOwn(obj, key)) {
-        if (
-          typeof obj[key] === "object" &&
-          obj[key] !== null &&
-          !Array.isArray(obj[key])
-        ) {
-          count += this.countObjectFields(obj[key]);
-        } else {
-          count++;
-        }
-      }
-    }
-    return count;
   }
   private validateResourceConfig(
     config: ResourceConfig,

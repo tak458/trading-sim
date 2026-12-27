@@ -134,21 +134,6 @@ export class VillageStatusUI {
   }
 
   /**
-   * UIの表示状態を取得
-   * @returns 現在の表示状態
-   */
-  getVisible(): boolean {
-    return this.isVisible;
-  }
-
-  /**
-   * 表示/非表示を切り替え
-   */
-  toggle(): void {
-    this.setVisible(!this.isVisible);
-  }
-
-  /**
    * 村の資源不足情報を更新
    * 要件 4.4: 資源状況が改善される時にシステムはリアルタイムで表示を更新する
    * @param villages 全ての村のリスト

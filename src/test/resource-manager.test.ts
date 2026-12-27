@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { advanceTick } from "@/test/helpers";
 import { ResourceManager } from "../game-systems/economy/resource-manager";
 import type { Tile } from "../game-systems/world/map";
 import {
@@ -57,7 +58,7 @@ describe("資源管理システム - 統合テスト", () => {
 
     it("should update lastHarvestTime when harvesting", () => {
       const initialTime = testTile.lastHarvestTime;
-      resourceManager.updateFrame();
+      advanceTick(resourceManager);
       resourceManager.harvestResource(testTile, "food", 1);
 
       expect(testTile.lastHarvestTime).toBeGreaterThan(initialTime);
@@ -93,7 +94,7 @@ describe("資源管理システム - 統合テスト", () => {
       testTile.depletionState.food = 0.5;
 
       for (let i = 0; i < 10; i++) {
-        resourceManager.updateFrame();
+        advanceTick(resourceManager);
         resourceManager.updateRecovery(testTile);
       }
 
@@ -105,7 +106,7 @@ describe("資源管理システム - 統合テスト", () => {
       testTile.resources.food = 9;
 
       for (let i = 0; i < 100; i++) {
-        resourceManager.updateFrame();
+        advanceTick(resourceManager);
         resourceManager.updateRecovery(testTile);
       }
 
@@ -152,7 +153,7 @@ describe("資源管理システム - 統合テスト", () => {
       const initialMountainOre = mountainTile.resources.ore;
 
       for (let i = 0; i < 10; i++) {
-        resourceManager.updateFrame();
+        advanceTick(resourceManager);
         resourceManager.updateRecovery(forestTile);
         resourceManager.updateRecovery(mountainTile);
       }
@@ -172,7 +173,7 @@ describe("資源管理システム - 統合テスト", () => {
       const settingsManager = getGlobalSettingsManager();
       const config = settingsManager.getSettings().resources;
       for (let i = 0; i < config.recoveryDelay + 50; i++) {
-        resourceManager.updateFrame();
+        advanceTick(resourceManager);
         resourceManager.updateRecovery(testTile);
       }
 
@@ -192,7 +193,7 @@ describe("資源管理システム - 統合テスト", () => {
 
       expect(() => {
         for (let i = 0; i < 10; i++) {
-          resourceManager.updateFrame();
+          advanceTick(resourceManager);
           resourceManager.updateRecovery(emptyTile);
         }
       }).not.toThrow();
@@ -211,7 +212,7 @@ describe("資源管理システム - 統合テスト", () => {
 
       // Should not recover much since above threshold
       for (let i = 0; i < 5; i++) {
-        resourceManager.updateFrame();
+        advanceTick(resourceManager);
         resourceManager.updateRecovery(testTile);
       }
 
@@ -245,7 +246,7 @@ describe("資源管理システム - 統合テスト", () => {
 
     it("should update lastHarvestTime", () => {
       const initialTime = testTile.lastHarvestTime;
-      resourceManager.updateFrame();
+      advanceTick(resourceManager);
       resourceManager.divineIntervention(testTile, "food", 5);
 
       expect(testTile.lastHarvestTime).toBeGreaterThan(initialTime);
@@ -324,7 +325,7 @@ describe("資源管理システム - 統合テスト", () => {
 
       // Advance time partially through recovery delay
       for (let i = 0; i < 150; i++) {
-        resourceManager.updateFrame();
+        advanceTick(resourceManager);
       }
 
       const visualState = resourceManager.getVisualState(testTile);
@@ -345,14 +346,6 @@ describe("資源管理システム - 統合テスト", () => {
       expect(settings.resources.recoveryRate).toBeDefined();
     });
 
-    it("should validate configuration through settings system", () => {
-      const manager = new ResourceManager();
-      const result = manager.validateCurrentConfig();
-
-      expect(result.isValid).toBe(true);
-      expect(result.errors).toHaveLength(0);
-    });
-
     it("should update configuration through settings system", () => {
       const manager = new ResourceManager();
       const newConfig = { depletionRate: 0.15 };
@@ -371,21 +364,6 @@ describe("資源管理システム - 統合テスト", () => {
 
       expect(presets.length).toBe(1); // プロトタイプでは通常のみ
       expect(presets.some((p) => p.name === "normal")).toBe(true);
-    });
-
-    it("should return false for preset application (moved to settings system)", () => {
-      const manager = new ResourceManager();
-      const success = manager.applyPreset("hard");
-
-      expect(success).toBe(false); // Function moved to centralized system
-    });
-
-    it("should validate current config", () => {
-      const manager = new ResourceManager();
-      const validation = manager.validateCurrentConfig();
-
-      expect(validation.isValid).toBe(true);
-      expect(validation.errors).toHaveLength(0);
     });
   });
 
@@ -491,21 +469,6 @@ describe("資源管理システム - 統合テスト", () => {
       expect(presets).toHaveLength(1); // プロトタイプでは通常のみ
       expect(normalPreset?.description).toContain("プロトタイプ用");
     });
-
-    it("should sanitize invalid configurations through settings system", () => {
-      const settingsManager = getGlobalSettingsManager();
-      const invalidSettings = {
-        resources: {
-          depletionRate: -0.1, // Invalid: negative
-          recoveryRate: 1.5, // Invalid: > 1
-        },
-      };
-
-      const sanitized = settingsManager.sanitizeSettings(invalidSettings);
-
-      expect(sanitized.resources.depletionRate).toBeGreaterThanOrEqual(0);
-      expect(sanitized.resources.recoveryRate).toBeLessThanOrEqual(1);
-    });
   });
 
   describe("デフォルト設定検証", () => {
@@ -560,20 +523,6 @@ describe("資源管理システム - 統合テスト", () => {
       const result = settingsManager.updateSettings(invalidConfig);
       expect(result.isValid).toBe(false);
       expect(result.errors.length).toBeGreaterThan(0);
-    });
-
-    it("設定をサニタイズできる", () => {
-      const settingsManager = getGlobalSettingsManager();
-      const invalidConfig = {
-        resources: {
-          depletionRate: -0.1,
-          recoveryRate: 1.5,
-        },
-      };
-
-      const sanitized = settingsManager.sanitizeSettings(invalidConfig);
-      expect(sanitized.resources.depletionRate).toBeGreaterThanOrEqual(0);
-      expect(sanitized.resources.recoveryRate).toBeLessThanOrEqual(1);
     });
   });
 

@@ -248,43 +248,6 @@ export class VillageEconomyManager {
   }
 
   /**
-   * 資源不足の村を特定
-   * 要件 6.3: 村で資源不足が発生している時にシステムは近隣村からの供給可能性を評価する
-   * @param villages 全ての村のリスト
-   * @returns 資源不足の村のリスト
-   */
-  getResourceShortageVillages(villages: Village[]): Village[] {
-    return villages.filter((village) => {
-      const status = village.economy.supplyDemandStatus;
-      return (
-        status.food === "shortage" ||
-        status.food === "critical" ||
-        status.wood === "shortage" ||
-        status.wood === "critical" ||
-        status.ore === "shortage" ||
-        status.ore === "critical"
-      );
-    });
-  }
-
-  /**
-   * 資源余剰の村を特定
-   * 要件 6.2: 村に資源余剰がある時にシステムは余剰資源を他村への供給候補として識別する
-   * @param villages 全ての村のリスト
-   * @returns 資源余剰の村のリスト
-   */
-  getResourceSurplusVillages(villages: Village[]): Village[] {
-    return villages.filter((village) => {
-      const status = village.economy.supplyDemandStatus;
-      return (
-        status.food === "surplus" ||
-        status.wood === "surplus" ||
-        status.ore === "surplus"
-      );
-    });
-  }
-
-  /**
    * 個別資源の需給バランスを評価
    * @param production 生産量
    * @param consumption 消費量
@@ -384,13 +347,5 @@ export class VillageEconomyManager {
     village.economy.stock.capacity =
       this.config.baseStorageCapacity +
       village.economy.buildings.count * this.config.storageCapacityPerBuilding;
-  }
-
-  /**
-   * エラーハンドラーへのアクセスを提供
-   * @returns エラーハンドラーインスタンス
-   */
-  getErrorHandler(): EconomyErrorHandler {
-    return this.errorHandler;
   }
 }

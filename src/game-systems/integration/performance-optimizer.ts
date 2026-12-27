@@ -643,27 +643,11 @@ export class PerformanceOptimizer {
   }
 
   /**
-   * 最適化設定を取得
-   * @returns 最適化設定
-   */
-  getOptimizationConfig(): OptimizationConfig {
-    return { ...this.adaptiveConfig };
-  }
-
-  /**
    * 最適化設定を更新
    * @param newConfig 新しい設定
    */
   updateOptimizationConfig(newConfig: Partial<OptimizationConfig>): void {
     Object.assign(this.adaptiveConfig, newConfig);
-  }
-
-  /**
-   * パフォーマンス履歴を取得
-   * @returns パフォーマンス履歴
-   */
-  getPerformanceHistory(): PerformanceMetrics[] {
-    return [...this.performanceHistory];
   }
 
   /**

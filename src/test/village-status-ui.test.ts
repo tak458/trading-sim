@@ -71,22 +71,6 @@ describe("VillageStatusUI", () => {
   });
 
   describe("基本機能", () => {
-    it("UIが正しく初期化される", () => {
-      expect(villageStatusUI).toBeDefined();
-      expect(villageStatusUI.getVisible()).toBe(false);
-    });
-
-    it("表示/非表示を切り替えできる", () => {
-      villageStatusUI.setVisible(true);
-      expect(villageStatusUI.getVisible()).toBe(true);
-
-      villageStatusUI.setVisible(false);
-      expect(villageStatusUI.getVisible()).toBe(false);
-
-      villageStatusUI.toggle();
-      expect(villageStatusUI.getVisible()).toBe(true);
-    });
-
     it("位置とサイズを更新できる", () => {
       villageStatusUI.updatePosition(100, 200);
       villageStatusUI.updateSize(500, 400);

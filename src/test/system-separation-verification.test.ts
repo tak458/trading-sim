@@ -17,10 +17,6 @@ import { VillageEconomyManager } from "../game-systems/integration/village-econo
 import { BuildingManager } from "../game-systems/population/building-manager";
 import { PopulationManager } from "../game-systems/population/population-manager";
 import { TimeManager } from "../game-systems/time/time-manager";
-import {
-  DEFAULT_RESOURCE_CONFIG,
-  DEFAULT_SUPPLY_DEMAND_CONFIG,
-} from "../settings";
 
 // Helper function to create proper GameTime objects
 function createGameTime(
@@ -70,42 +66,6 @@ describe("システム分離検証テスト", () => {
       const harvested = resourceManager.harvestResource(mockTile, "food", 10);
       expect(harvested).toBe(10);
       expect(mockTile.resources.food).toBe(90);
-    });
-
-    it("should create SupplyDemandBalancer without graphics dependencies", () => {
-      // Requirement 1.1: Game logic should be separated from graphics
-      const balancer = new SupplyDemandBalancer(DEFAULT_SUPPLY_DEMAND_CONFIG);
-
-      expect(balancer).toBeDefined();
-
-      // Create mock village without graphics dependencies
-      const mockVillage: Village = {
-        x: 10,
-        y: 10,
-        population: 100,
-        collectionRadius: 5,
-        storage: { food: 50, wood: 30, ore: 20 },
-        nextFoodConsumptionTime: 0,
-        economy: {
-          production: { food: 10, wood: 5, ore: 2 },
-          consumption: { food: 8, wood: 3, ore: 1 },
-          stock: { food: 50, wood: 30, ore: 20, capacity: 200 },
-          buildings: { count: 10, targetCount: 12, constructionQueue: 2 },
-          supplyDemandStatus: {
-            food: "balanced" as const,
-            wood: "surplus" as const,
-            ore: "shortage" as const,
-          },
-        },
-        lastUpdateTime: 0,
-        populationHistory: [],
-      };
-
-      const status = balancer.evaluateVillageBalance(mockVillage);
-      expect(status).toBeDefined();
-      expect(status.food).toBeDefined();
-      expect(status.wood).toBeDefined();
-      expect(status.ore).toBeDefined();
     });
 
     it("should create PopulationManager without graphics dependencies", () => {

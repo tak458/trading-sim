@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { advanceTick } from "@/test/helpers";
 import { ResourceManager } from "../game-systems/economy/resource-manager";
 import { generateMap } from "../game-systems/world/map";
 import { buildRoads, updateRoads } from "../game-systems/world/trade";
@@ -40,7 +41,7 @@ describe("Complete System Integration Tests", () => {
 
         try {
           // ResourceManager更新
-          resourceManager.updateFrame();
+          advanceTick(resourceManager);
 
           // 資源回復処理
           for (let y = 0; y < mapSize; y++) {
@@ -187,7 +188,7 @@ describe("Complete System Integration Tests", () => {
 
       // ストレステスト実行
       for (let frame = 0; frame < 200; frame++) {
-        resourceManager.updateFrame();
+        advanceTick(resourceManager);
 
         // 全タイルの資源回復
         for (let y = 0; y < mapSize; y++) {
@@ -327,7 +328,7 @@ describe("Complete System Integration Tests", () => {
 
       // 回復プロセスのテスト
       for (let frame = 0; frame < 100; frame++) {
-        resourceManager.updateFrame();
+        advanceTick(resourceManager);
         resourceManager.updateRecovery(testTile);
 
         if (frame % 10 === 0) {
@@ -396,7 +397,7 @@ describe("Complete System Integration Tests", () => {
 
       // 修復後のシステム動作確認
       for (let frame = 0; frame < 50; frame++) {
-        resourceManager.updateFrame();
+        advanceTick(resourceManager);
 
         for (let y = 0; y < mapSize; y++) {
           for (let x = 0; x < mapSize; x++) {
@@ -529,7 +530,7 @@ describe("Complete System Integration Tests", () => {
       for (let frame = 0; frame < 100; frame++) {
         const startTime = performance.now();
 
-        resourceManager.updateFrame();
+        advanceTick(resourceManager);
 
         // 全タイル更新
         for (let y = 0; y < mapSize; y++) {
