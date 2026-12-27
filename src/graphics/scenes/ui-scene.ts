@@ -27,7 +27,13 @@ const PANEL_TOP = TOP_BAR_HEIGHT + 8;
 const PANEL_GAP = 8;
 /** 神の力パネルの大きさ */
 const DIVINE_WIDTH = 240;
-const DIVINE_HEIGHT = 400;
+const DIVINE_HEIGHT = 270;
+/** 資源詳細パネルの大きさ */
+const RESOURCE_INFO_WIDTH = 320;
+const RESOURCE_INFO_HEIGHT = 180;
+/** デバッグダイアログの大きさ */
+const DEBUG_WIDTH = 320;
+const DEBUG_HEIGHT = 250;
 /** 操作説明パネルの大きさ */
 const HELP_WIDTH = 480;
 /** 選べるゲーム速度 */
@@ -44,13 +50,12 @@ const HELP_LINES = [
   "D: 神の力（資源を増減）",
   "I: 資源の詳細パネル",
   "V: 資源が足りない村の一覧",
-  "T: 時間の詳細",
-  "P: 動作の重さ（FPSなど）",
+  "P: デバッグ情報（FPS、時間など）",
   "下バーの ボタン: キー操作をボタンでもできる",
   "速度 - +: ゲーム速度（下バー）",
   "マウスホイール: ズーム",
   "= / Shift + -: ズームイン / アウト",
-  "中ボタンのドラッグ: 画面の移動",
+  "左ボタンのドラッグ: 画面の移動",
   "Z: 視点をもとに戻す",
   "H: この説明の表示 / 非表示",
 ];
@@ -88,8 +93,7 @@ export class UIScene extends Phaser.Scene {
   divineButton?: UIButton;
   rangeButton?: UIButton;
   resourceButton?: UIButton;
-  timeButton?: UIButton;
-  performanceButton?: UIButton;
+  debugButton?: UIButton;
   statusButton?: UIButton;
   helpButton?: UIButton;
   lastTopBarUpdateTime: number = 0;
@@ -118,10 +122,11 @@ export class UIScene extends Phaser.Scene {
   resourceInfoText?: Phaser.GameObjects.Text;
   resourceInfoModeText?: Phaser.GameObjects.Text;
 
-  // Performance Monitoring
-  performanceMonitor?: Phaser.GameObjects.Container;
-  performanceText?: Phaser.GameObjects.Text;
-  showPerformanceMonitor: boolean = false;
+  // デバッグダイアログ（動作の重さと時間の情報）
+  debugPanel?: Phaser.GameObjects.Container;
+  debugText?: Phaser.GameObjects.Text;
+  showDebug: boolean = false;
+  lastDebugUpdateTime: number = 0;
   performanceStats = {
     frameCount: 0,
     lastFPSUpdate: 0,
@@ -130,10 +135,10 @@ export class UIScene extends Phaser.Scene {
     averageUpdateTime: 0,
   };
 
-  // Time Display
-  timeDisplay?: Phaser.GameObjects.Container;
-  timeDisplayText?: Phaser.GameObjects.Text;
-  showTimeDisplay: boolean = false;
+  // マップ上のタイル情報（ズームしない）
+  tileTooltip?: Phaser.GameObjects.Container;
+  tileTooltipBackground?: Phaser.GameObjects.Graphics;
+  tileTooltipText?: Phaser.GameObjects.Text;
 
   // Village Status UI
   villageStatusUI?: VillageStatusUI;
@@ -155,8 +160,8 @@ export class UIScene extends Phaser.Scene {
     this.createHelpPanel();
     this.createDivineUI();
     this.createResourceInfoUI();
-    this.createPerformanceMonitorUI();
-    this.createTimeDisplayUI();
+    this.createDebugUI();
+    this.createTileTooltip();
     this.createVillageStatusUI();
     this.villageDetailUI = new VillageDetailUI(this, 10, PANEL_TOP);
 
@@ -191,8 +196,13 @@ export class UIScene extends Phaser.Scene {
       }
 
       // UI更新
-      if (this.showTimeDisplay) {
-        this.updateTimeDisplayUI();
+      // デバッグ情報は文字の描き直しが重いので、上バーと同じ間隔で更新する
+      if (
+        this.showDebug &&
+        updateStartTime - this.lastDebugUpdateTime > TOP_BAR_UPDATE_INTERVAL
+      ) {
+        this.lastDebugUpdateTime = updateStartTime;
+        this.updateDebugText();
       }
 
       // Village Status UI更新（最適化された更新頻度制御）
@@ -232,13 +242,23 @@ export class UIScene extends Phaser.Scene {
     if (y < TOP_BAR_HEIGHT) return true;
     if (y >= this.screenHeight - BOTTOM_BAR_HEIGHT) return true;
     if (this.villageDetailUI?.contains(x, y)) return true;
-    if (this.divineUI?.visible) {
-      const left = this.screenWidth - DIVINE_WIDTH - 10;
+    if (this.villageStatusUI?.contains(x, y)) return true;
+
+    // 開いているパネルの上か調べる
+    const panels: Array<
+      [Phaser.GameObjects.Container | undefined, number, number]
+    > = [
+      [this.divineUI, DIVINE_WIDTH, DIVINE_HEIGHT],
+      [this.resourceInfoPanel, RESOURCE_INFO_WIDTH, RESOURCE_INFO_HEIGHT],
+      [this.debugPanel, DEBUG_WIDTH, DEBUG_HEIGHT],
+    ];
+    for (const [panel, width, height] of panels) {
       if (
-        x >= left &&
-        x <= left + DIVINE_WIDTH &&
-        y >= PANEL_TOP &&
-        y <= PANEL_TOP + DIVINE_HEIGHT
+        panel?.visible &&
+        x >= panel.x &&
+        x <= panel.x + width &&
+        y >= panel.y &&
+        y <= panel.y + height
       ) {
         return true;
       }
@@ -356,17 +376,14 @@ export class UIScene extends Phaser.Scene {
     addButton("+", 36, () => this.changeSpeed(1));
     addGap();
 
-    // 表示の切り替え（キー: R I T P V D）
+    // 表示の切り替え（キー: R I P V D）
     this.rangeButton = addButton("範囲", 64, () =>
       this.toggleCollectionRanges(),
     );
     this.resourceButton = addButton("資源", 64, () =>
       this.toggleResourceInfo(),
     );
-    this.timeButton = addButton("時間", 64, () => this.toggleTimeDisplay());
-    this.performanceButton = addButton("重さ", 64, () =>
-      this.togglePerformanceMonitor(),
-    );
+    this.debugButton = addButton("デバッグ", 88, () => this.toggleDebug());
     this.statusButton = addButton("不足", 64, () => this.toggleVillageStatus());
     this.divineButton = addButton("神の力", 88, () => this.toggleDivineMode());
     addGap();
@@ -444,16 +461,10 @@ export class UIScene extends Phaser.Scene {
     this.updateResourceInfoUI();
   }
 
-  /** 時間の詳細パネルを切り替える */
-  toggleTimeDisplay(): void {
-    this.showTimeDisplay = !this.showTimeDisplay;
-    this.updateTimeDisplayUI();
-  }
-
-  /** 動作の重さパネルを切り替える */
-  togglePerformanceMonitor(): void {
-    this.showPerformanceMonitor = !this.showPerformanceMonitor;
-    this.updatePerformanceMonitorUI();
+  /** デバッグダイアログを切り替える */
+  toggleDebug(): void {
+    this.showDebug = !this.showDebug;
+    this.updateDebugUI();
   }
 
   /** マップをズームする（1 でズームイン、-1 でズームアウト） */
@@ -649,14 +660,9 @@ export class UIScene extends Phaser.Scene {
       this.toggleResourceInfo();
     });
 
-    // Performance Monitor関連
+    // デバッグダイアログ関連
     this.input.keyboard?.on("keydown-P", () => {
-      this.togglePerformanceMonitor();
-    });
-
-    // Time Display関連
-    this.input.keyboard?.on("keydown-T", () => {
-      this.toggleTimeDisplay();
+      this.toggleDebug();
     });
 
     // Village Status関連
@@ -777,7 +783,7 @@ export class UIScene extends Phaser.Scene {
     this.tileInfoText = this.add.text(
       16,
       174,
-      "タイルを選ぶと情報が出ます",
+      "タイルを選んでください",
       createTextStyle(FONT_SIZE.small, UI_COLORS.text, {
         wrapWidth: DIVINE_WIDTH - 32,
       }),
@@ -841,30 +847,21 @@ export class UIScene extends Phaser.Scene {
     const mapScene = this.scene.get("MapScene") as MapScene;
     if (!mapScene) return;
 
+    // 資源の数値はタイルにカーソルを合わせたときの情報に出る。ここには選択と操作だけを置く
     const selectedTileInfo = mapScene.getSelectedTileInfo();
-    if (!selectedTileInfo) {
-      this.tileInfoText.setText("タイルを選ぶと情報が出ます");
-      return;
-    }
+    const selected = selectedTileInfo
+      ? `選んだタイル (${selectedTileInfo.x}, ${selectedTileInfo.y})`
+      : "タイルを選んでください";
 
-    const { x, y, tile } = selectedTileInfo;
-
-    const info = [
-      `タイル (${x}, ${y})  ${tile.type}`,
-      `高さ ${tile.height.toFixed(2)}`,
-      "",
-      `食料 ${tile.resources.food.toFixed(1)} / ${tile.maxResources.food}`,
-      `木材 ${tile.resources.wood.toFixed(1)} / ${tile.maxResources.wood}`,
-      `鉱石 ${tile.resources.ore.toFixed(1)} / ${tile.maxResources.ore}`,
-      "",
-      `枯渇 食料 ${(tile.depletionState.food * 100).toFixed(0)}%`,
-      `    木材 ${(tile.depletionState.wood * 100).toFixed(0)}%`,
-      `    鉱石 ${(tile.depletionState.ore * 100).toFixed(0)}%`,
-      "",
-      "右クリックか Shift+クリックで調整",
-    ];
-
-    this.tileInfoText.setText(info.join("\n"));
+    this.tileInfoText.setText(
+      [
+        selected,
+        "",
+        "クリック: タイルを選ぶ",
+        "右クリック: 資源を調整",
+        "（Shift+クリックでも可）",
+      ].join("\n"),
+    );
   }
 
   /**
@@ -881,7 +878,7 @@ export class UIScene extends Phaser.Scene {
 
     // 背景を作成
     const background = this.add.graphics();
-    drawPanel(background, 320, 180);
+    drawPanel(background, RESOURCE_INFO_WIDTH, RESOURCE_INFO_HEIGHT);
     this.resourceInfoPanel.add(background);
 
     // タイトル
@@ -935,52 +932,139 @@ export class UIScene extends Phaser.Scene {
   }
 
   /**
-   * Performance Monitor UI作成
+   * デバッグダイアログを作る（動作の重さと時間の情報）
    */
-  createPerformanceMonitorUI(): void {
-    // Performance Monitor UIコンテナを作成（神の力パネルの左に配置）
-    this.performanceMonitor = this.add.container(
-      this.screenWidth - 340 - PANEL_GAP - 260,
-      PANEL_TOP,
+  createDebugUI(): void {
+    this.debugPanel = this.add.container(
+      this.screenWidth - DEBUG_WIDTH - 10,
+      this.screenHeight - BOTTOM_BAR_HEIGHT - DEBUG_HEIGHT - PANEL_GAP,
     );
-    this.performanceMonitor.setDepth(1004);
-    this.performanceMonitor.setScrollFactor(0); // カメラの影響を受けない
+    this.debugPanel.setDepth(1004);
+    this.debugPanel.setScrollFactor(0); // カメラの影響を受けない
 
-    // 背景を作成
     const background = this.add.graphics();
-    drawPanel(background, 260, 320);
-    this.performanceMonitor.add(background);
+    drawPanel(background, DEBUG_WIDTH, DEBUG_HEIGHT);
+    this.debugPanel.add(background);
 
-    // タイトル
-    this.performanceMonitor.add(
+    this.debugPanel.add(
       this.add.text(
         16,
         12,
-        "動作の重さ",
+        "デバッグ",
         createTextStyle(FONT_SIZE.title, UI_COLORS.accent, { bold: true }),
       ),
     );
 
-    // パフォーマンス情報表示テキスト
-    this.performanceText = this.add.text(
+    this.debugText = this.add.text(
       16,
       44,
       "",
-      createTextStyle(FONT_SIZE.small, UI_COLORS.text, { wrapWidth: 228 }),
+      createTextStyle(FONT_SIZE.small, UI_COLORS.text, {
+        wrapWidth: DEBUG_WIDTH - 32,
+      }),
     );
-    this.performanceMonitor.add(this.performanceText);
+    this.debugPanel.add(this.debugText);
 
     // 初期状態では非表示
-    this.performanceMonitor.setVisible(false);
+    this.debugPanel.setVisible(false);
   }
 
   /**
-   * Performance Monitor UI更新
+   * デバッグダイアログの表示/非表示を反映する
    */
-  updatePerformanceMonitorUI(): void {
-    if (!this.performanceMonitor) return;
-    this.performanceButton?.setActive(this.showPerformanceMonitor);
-    this.performanceMonitor.setVisible(this.showPerformanceMonitor);
+  updateDebugUI(): void {
+    if (!this.debugPanel) return;
+    this.debugButton?.setActive(this.showDebug);
+    this.debugPanel.setVisible(this.showDebug);
+    if (this.showDebug) {
+      this.updateDebugText();
+    }
+  }
+
+  /**
+   * デバッグダイアログの中身を更新する
+   */
+  updateDebugText(): void {
+    if (!this.debugText) return;
+
+    const mapScene = this.scene.get("MapScene") as MapScene;
+    if (!mapScene) return;
+
+    const timeManager = mapScene.getTimeManager();
+    const config = timeManager.getConfig();
+    const perfStats = timeManager.getPerformanceStats();
+    const cameraInfo = mapScene.getCameraInfo();
+
+    const info = [
+      `FPS ${this.performanceStats.currentFPS.toFixed(1)}`,
+      `更新時間 ${this.performanceStats.averageUpdateTime.toFixed(2)}ms`,
+      "",
+      `経過時間 ${timeManager.getTimeString()}`,
+      `ゲーム速度 ${config.gameSpeed.toFixed(1)}倍`,
+      `ティック毎秒 ${perfStats.actualTPS.toFixed(1)} / ${config.ticksPerSecond}`,
+      "",
+      `村 ${mapScene.getVillages().length}  道 ${mapScene.getRoads().length}`,
+      `ズーム ${cameraInfo.zoom.toFixed(2)}倍`,
+      `視点の中心 (${Math.round(cameraInfo.centerX)}, ${Math.round(cameraInfo.centerY)})`,
+    ];
+
+    this.debugText.setText(info.join("\n"));
+  }
+
+  /**
+   * マップ上のタイル情報の入れ物を作る（ズームの影響を受けないよう UIScene に置く）
+   */
+  createTileTooltip(): void {
+    this.tileTooltip = this.add.container(0, 0);
+    this.tileTooltip.setDepth(1020);
+    this.tileTooltip.setScrollFactor(0);
+
+    this.tileTooltipBackground = this.add.graphics();
+    this.tileTooltip.add(this.tileTooltipBackground);
+
+    this.tileTooltipText = this.add.text(
+      10,
+      8,
+      "",
+      createTextStyle(FONT_SIZE.small, UI_COLORS.text),
+    );
+    this.tileTooltip.add(this.tileTooltipText);
+
+    this.tileTooltip.setVisible(false);
+  }
+
+  /**
+   * タイル情報を画面座標(x, y)の近くに出す（MapScene から呼ばれる）
+   */
+  showTileTooltip(x: number, y: number, content: string): void {
+    if (
+      !this.tileTooltip ||
+      !this.tileTooltipText ||
+      !this.tileTooltipBackground
+    ) {
+      return;
+    }
+
+    this.tileTooltipText.setText(content);
+    const width = this.tileTooltipText.width + 20;
+    const height = this.tileTooltipText.height + 16;
+    drawPanel(this.tileTooltipBackground, width, height);
+
+    // カーソルの右下に出し、画面からはみ出すときは反対側に出す
+    const offset = 16;
+    let left = x + offset;
+    let top = y + offset;
+    if (left + width > this.screenWidth) left = x - offset - width;
+    if (top + height > this.screenHeight - BOTTOM_BAR_HEIGHT) {
+      top = y - offset - height;
+    }
+    this.tileTooltip.setPosition(Math.max(0, left), Math.max(0, top));
+    this.tileTooltip.setVisible(true);
+  }
+
+  /** タイル情報を隠す */
+  hideTileTooltip(): void {
+    this.tileTooltip?.setVisible(false);
   }
 
   /**
@@ -1020,85 +1104,6 @@ export class UIScene extends Phaser.Scene {
   }
 
   /**
-   * Time Display UI作成
-   */
-  createTimeDisplayUI() {
-    // Time Display UIコンテナを作成（画面右下に配置）
-    this.timeDisplay = this.add.container(
-      this.screenWidth - 340,
-      this.screenHeight - BOTTOM_BAR_HEIGHT - 340,
-    );
-    this.timeDisplay.setDepth(1005);
-    this.timeDisplay.setScrollFactor(0); // カメラの影響を受けない
-
-    // 背景を作成
-    const background = this.add.graphics();
-    drawPanel(background, 320, 330);
-    this.timeDisplay.add(background);
-
-    // タイトル
-    this.timeDisplay.add(
-      this.add.text(
-        16,
-        12,
-        "時間の詳細",
-        createTextStyle(FONT_SIZE.title, UI_COLORS.accent, { bold: true }),
-      ),
-    );
-
-    // 時間情報表示テキスト
-    this.timeDisplayText = this.add.text(
-      16,
-      44,
-      "",
-      createTextStyle(FONT_SIZE.small, UI_COLORS.text, { wrapWidth: 288 }),
-    );
-    this.timeDisplay.add(this.timeDisplayText);
-
-    // 初期状態では非表示
-    this.timeDisplay.setVisible(false);
-  }
-
-  /**
-   * Time Display UI更新
-   */
-  updateTimeDisplayUI() {
-    if (!this.timeDisplay || !this.timeDisplayText) return;
-    this.timeButton?.setActive(this.showTimeDisplay);
-
-    this.timeDisplay.setVisible(this.showTimeDisplay);
-
-    if (this.showTimeDisplay) {
-      const mapScene = this.scene.get("MapScene") as MapScene;
-      if (!mapScene) return;
-
-      const gameTime = mapScene.getTimeManager().getGameTime();
-      const config = mapScene.getTimeManager().getConfig();
-      const perfStats = mapScene.getTimeManager().getPerformanceStats();
-      const cameraInfo = mapScene.getCameraInfo();
-
-      const timeInfo = [
-        `経過時間 ${mapScene.getTimeManager().getTimeString()}`,
-        `ティック合計 ${gameTime.totalTicks}`,
-        `秒合計 ${gameTime.totalSeconds}`,
-        `分合計 ${gameTime.totalMinutes}`,
-        "",
-        `ゲーム速度 ${config.gameSpeed.toFixed(1)}倍`,
-        `毎秒ティック数 ${config.ticksPerSecond}`,
-        `実際のティック数 ${perfStats.actualTPS.toFixed(1)}`,
-        "",
-        `ズーム ${cameraInfo.zoom.toFixed(2)}倍 (${mapScene.minZoom} - ${mapScene.maxZoom})`,
-        `視点の中心 (${Math.round(cameraInfo.centerX)}, ${Math.round(cameraInfo.centerY)})`,
-        "",
-        `予定イベント ${perfStats.scheduledEvents}`,
-        `定期イベント ${perfStats.intervalEvents}`,
-      ];
-
-      this.timeDisplayText.setText(timeInfo.join("\n"));
-    }
-  }
-
-  /**
    * UI位置を画面サイズに合わせて更新
    */
   updateUIPositions(): void {
@@ -1131,19 +1136,11 @@ export class UIScene extends Phaser.Scene {
       );
     }
 
-    // Performance Monitor UI
-    if (this.performanceMonitor) {
-      this.performanceMonitor.setPosition(
-        this.screenWidth - 340 - PANEL_GAP - 260,
-        PANEL_TOP,
-      );
-    }
-
-    // Time Display UI
-    if (this.timeDisplay) {
-      this.timeDisplay.setPosition(
-        this.screenWidth - 340,
-        this.screenHeight - BOTTOM_BAR_HEIGHT - 340,
+    // デバッグダイアログ
+    if (this.debugPanel) {
+      this.debugPanel.setPosition(
+        this.screenWidth - DEBUG_WIDTH - 10,
+        this.screenHeight - BOTTOM_BAR_HEIGHT - DEBUG_HEIGHT - PANEL_GAP,
       );
     }
   }
@@ -1175,29 +1172,6 @@ export class UIScene extends Phaser.Scene {
         (now - this.performanceStats.lastFPSUpdate);
       this.performanceStats.frameCount = 0;
       this.performanceStats.lastFPSUpdate = now;
-    }
-
-    // パフォーマンスモニターの更新
-    if (this.showPerformanceMonitor && this.performanceText) {
-      const mapScene = this.scene.get("MapScene") as MapScene;
-      const villageCount = mapScene ? mapScene.getVillages().length : 0;
-      const roadCount = mapScene ? mapScene.getRoads().length : 0;
-
-      const perfInfo = [
-        `FPS ${this.performanceStats.currentFPS.toFixed(1)}`,
-        `更新時間 ${this.performanceStats.averageUpdateTime.toFixed(2)}ms`,
-        `村の数 ${villageCount}`,
-        `道の数 ${roadCount}`,
-        "",
-        `テクスチャ ${Object.keys(this.textures.list).length}`,
-        `再生中の音 ${this.sound.getAllPlaying ? this.sound.getAllPlaying().length : 0}`,
-        "",
-        `動作中のシーン ${this.scene.manager.scenes.length}`,
-        `マップ ${this.scene.isActive("MapScene") ? "動作中" : "停止中"}`,
-        `UI 動作中`,
-      ];
-
-      this.performanceText.setText(perfInfo.join("\n"));
     }
   }
 }

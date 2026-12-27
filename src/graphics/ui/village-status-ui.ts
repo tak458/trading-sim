@@ -118,6 +118,19 @@ export class VillageStatusUI {
   }
 
   /**
+   * 画面上の点がパネルの中にあるか
+   */
+  contains(screenX: number, screenY: number): boolean {
+    if (!this.isVisible) return false;
+    return (
+      screenX >= this.panelX &&
+      screenX <= this.panelX + this.panelWidth &&
+      screenY >= this.panelY &&
+      screenY <= this.panelY + this.panelHeight
+    );
+  }
+
+  /**
    * UIの表示状態を取得
    * @returns 現在の表示状態
    */

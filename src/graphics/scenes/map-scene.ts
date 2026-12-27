@@ -27,6 +27,8 @@ import type { UIScene } from "./ui-scene";
 
 const TILE_SIZE = 8;
 const MAP_SIZE = 64;
+/** ドラッグとみなす最小の移動量（ピクセル） */
+const DRAG_THRESHOLD = 4;
 
 export class MapScene
   extends Phaser.Scene
@@ -53,16 +55,12 @@ export class MapScene
   minZoom: number = 0.25;
   maxZoom: number = 4.0;
   private isDragging: boolean = false;
+  private pressStart: { x: number; y: number } | null = null;
   private lastPointerPosition: { x: number; y: number } = { x: 0, y: 0 };
 
   // Screen dimensions
   private screenWidth: number = 0;
   private screenHeight: number = 0;
-
-  // Tooltip UI (Phaser3-specific)
-  private hoverTooltip?: Phaser.GameObjects.Container;
-  private hoverTooltipText?: Phaser.GameObjects.Text;
-  private hoverTooltipBackground?: Phaser.GameObjects.Graphics;
 
   constructor() {
     super({ key: "MapScene" });
@@ -114,9 +112,6 @@ export class MapScene
 
     // Set up input handling
     this.setupInput();
-
-    // Create hover tooltip
-    this.createHoverTooltip();
 
     // Perform final system integration check
     this.time.delayedCall(1000, () => {
@@ -493,19 +488,15 @@ export class MapScene
   }
 
   // UIRenderer interface implementation
+  // ツールチップはズームの影響を受けないよう UIScene に描かせる（x, y は画面座標）
   showTooltip(x: number, y: number, content: string): void {
-    if (!this.hoverTooltip || !this.hoverTooltipText) return;
-
-    this.hoverTooltipText.setText(content);
-    this.resizeTooltipBackground();
-    this.hoverTooltip.setPosition(x, y);
-    this.hoverTooltip.setVisible(true);
+    const uiScene = this.scene.get("UIScene") as UIScene | undefined;
+    uiScene?.showTileTooltip?.(x, y, content);
   }
 
   hideTooltip(): void {
-    if (this.hoverTooltip) {
-      this.hoverTooltip.setVisible(false);
-    }
+    const uiScene = this.scene.get("UIScene") as UIScene | undefined;
+    uiScene?.hideTileTooltip?.();
   }
 
   updateVillageTexts(villages: Village[], config: RenderConfig): void {
@@ -563,11 +554,7 @@ export class MapScene
 
     const tooltipInfo = this.formatTileTooltip(tileX, tileY, tile, visualState);
 
-    const tooltipX =
-      tileX * this.renderConfig.tileSize + this.renderConfig.tileSize;
-    const tooltipY = tileY * this.renderConfig.tileSize;
-
-    this.showTooltip(tooltipX, tooltipY, tooltipInfo.join("\n"));
+    this.showTooltip(mouseX, mouseY, tooltipInfo.join("\n"));
   }
 
   // CameraController interface implementation
@@ -691,22 +678,26 @@ export class MapScene
       },
     );
 
-    // 中クリックでパン開始/終了
+    // 左ボタンのドラッグで画面を移動する。ほとんど動かさずに離したときはクリックとして扱う
     this.input.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
-      if (pointer.middleButtonDown()) {
-        this.startCameraPan(pointer);
-      } else {
-        this.handleTileClick(pointer);
-        this.handleVillageClick(pointer);
-        this.handleResourceInfoClick(pointer);
+      const uiScene = this.scene.get("UIScene") as UIScene | undefined;
+      if (uiScene?.isPointerOverUI?.(pointer.x, pointer.y)) {
+        this.pressStart = null;
+        return;
       }
+      this.pressStart = { x: pointer.x, y: pointer.y };
     });
 
     this.input.on("pointerup", (pointer: Phaser.Input.Pointer) => {
-      if (pointer.button === 1) {
-        // 中クリック
-        this.stopCameraPan();
-      }
+      const start = this.pressStart;
+      const wasDragging = this.isDragging;
+      this.pressStart = null;
+      this.stopCameraPan();
+      if (!start || wasDragging) return;
+
+      this.handleTileClick(pointer);
+      this.handleVillageClick(pointer);
+      this.handleResourceInfoClick(pointer);
     });
   }
 
@@ -800,6 +791,7 @@ export class MapScene
   startCameraPan(pointer: Phaser.Input.Pointer): void {
     this.isDragging = true;
     this.lastPointerPosition = { x: pointer.x, y: pointer.y };
+    this.hideTooltip();
     this.input.setDefaultCursor("grabbing");
   }
 
@@ -812,10 +804,21 @@ export class MapScene
   }
 
   /**
-   * カメラパン処理
+   * カメラパン処理（左ボタンのドラッグ）
    */
   handleCameraPan(pointer: Phaser.Input.Pointer): void {
-    if (!this.isDragging || !pointer.middleButtonDown()) {
+    if (!this.pressStart || !pointer.leftButtonDown()) {
+      return;
+    }
+
+    // 少し動いただけではクリックのままにする
+    if (!this.isDragging) {
+      const moved = Math.hypot(
+        pointer.x - this.pressStart.x,
+        pointer.y - this.pressStart.y,
+      );
+      if (moved < DRAG_THRESHOLD) return;
+      this.startCameraPan(pointer);
       return;
     }
 
@@ -923,7 +926,7 @@ export class MapScene
     uiScene?.updateTileInfo?.();
 
     // 右クリックまたはShift+クリックで資源調整を実行
-    if (pointer.rightButtonDown() || pointer.event.shiftKey) {
+    if (pointer.button === 2 || pointer.event.shiftKey) {
       this.gameStateManager.performDivineIntervention(tileX, tileY);
     }
   }
@@ -934,6 +937,13 @@ export class MapScene
   handleTileHover(pointer: Phaser.Input.Pointer): void {
     // カメラパン中は処理しない
     if (this.isDragging) return;
+
+    // UIパネルの上ではツールチップを出さない
+    const uiScene = this.scene.get("UIScene") as UIScene | undefined;
+    if (uiScene?.isPointerOverUI?.(pointer.x, pointer.y)) {
+      this.hideTooltip();
+      return;
+    }
 
     // クリック位置をワールド座標に変換してからタイル座標に変換
     const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
@@ -1019,16 +1029,6 @@ export class MapScene
   }
 
   /**
-   * ツールチップの背景を文字の大きさに合わせる
-   */
-  private resizeTooltipBackground(): void {
-    if (!this.hoverTooltipText || !this.hoverTooltipBackground) return;
-    const width = this.hoverTooltipText.width + 16;
-    const height = this.hoverTooltipText.height + 12;
-    drawPanel(this.hoverTooltipBackground, width, height);
-  }
-
-  /**
    * 村のクリック処理（詳細パネルを開く / 閉じる）
    */
   handleVillageClick(pointer: Phaser.Input.Pointer): void {
@@ -1056,67 +1056,6 @@ export class MapScene
     this.selectedVillage = nearest ? { x: nearest.x, y: nearest.y } : null;
     this.renderVillages(this.gameStateManager.getVillages(), this.renderConfig);
     uiScene?.showVillageDetail?.(this.selectedVillage);
-  }
-
-  /**
-   * ホバーツールチップ作成
-   */
-  createHoverTooltip(): void {
-    // ホバーツールチップコンテナ
-    this.hoverTooltip = this.add.container(0, 0);
-    this.hoverTooltip.setDepth(1003);
-    // カメラの影響を受けるように変更（ワールド座標で配置）
-    this.hoverTooltip.setScrollFactor(1);
-
-    // ツールチップ背景
-    const tooltipBg = this.add.graphics();
-    drawPanel(tooltipBg, 200, 100);
-    this.hoverTooltipBackground = tooltipBg;
-    this.hoverTooltip.add(tooltipBg);
-
-    // ツールチップテキスト
-    this.hoverTooltipText = this.add.text(
-      8,
-      6,
-      "",
-      createTextStyle(FONT_SIZE.small, UI_COLORS.text, { wrapWidth: 240 }),
-    );
-    this.hoverTooltip.add(this.hoverTooltipText);
-
-    // 初期状態では非表示
-    this.hoverTooltip.setVisible(false);
-  }
-
-  /**
-   * ホバーツールチップ表示
-   */
-  showHoverTooltip(
-    _mouseX: number,
-    _mouseY: number,
-    tileX: number,
-    tileY: number,
-  ): void {
-    if (!this.hoverTooltip || !this.hoverTooltipText) return;
-
-    const tile = this.getMap()[tileY][tileX];
-
-    const resourceManager = this.getResourceManager();
-    if (!resourceManager) return;
-    const visualState = resourceManager.getVisualState(tile);
-
-    // ツールチップ内容を作成
-    const tooltipInfo = this.formatTileTooltip(tileX, tileY, tile, visualState);
-
-    this.hoverTooltipText.setText(tooltipInfo.join("\n"));
-    this.resizeTooltipBackground();
-
-    // ワールド座標でツールチップを配置
-    // タイルの右上角に表示
-    const tooltipX = tileX * TILE_SIZE + TILE_SIZE;
-    const tooltipY = tileY * TILE_SIZE;
-
-    this.hoverTooltip.setPosition(tooltipX, tooltipY);
-    this.hoverTooltip.setVisible(true);
   }
 
   // Public getters for other scenes to access game state (backward compatibility)
