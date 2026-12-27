@@ -88,7 +88,7 @@ export function createVillages(map: Tile[][], count: number): Village[] {
         x,
         y,
         population: 10,
-        storage: { food: 5, wood: 5, ore: 2 },
+        storage: { food: 20, wood: 5, ore: 2 }, // 最初の食料消費を2回まかなえる量
         collectionRadius: 1,
 
         // 経済システムの初期化
@@ -96,7 +96,7 @@ export function createVillages(map: Tile[][], count: number): Village[] {
           production: { food: 0, wood: 0, ore: 0 },
           consumption: { food: 0, wood: 0, ore: 0 },
           stock: {
-            food: 5,
+            food: 20,
             wood: 5,
             ore: 2,
             capacity: 100,
@@ -114,7 +114,9 @@ export function createVillages(map: Tile[][], count: number): Village[] {
         },
         lastUpdateTime: 0,
         populationHistory: [10],
-        nextFoodConsumptionTime: 0, // 初回は即座に消費
+        // 初回消費は収集が始まってから
+        nextFoodConsumptionTime:
+          getGlobalSettings().supplyDemand.foodConsumptionInterval,
       });
     }
   }

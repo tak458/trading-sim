@@ -75,7 +75,7 @@ describe("Village Economy Interfaces", () => {
 
     // ストック情報の確認
     expect(economy.stock).toBeDefined();
-    expect(economy.stock.food).toBe(5);
+    expect(economy.stock.food).toBe(20);
     expect(economy.stock.wood).toBe(5);
     expect(economy.stock.ore).toBe(2);
     expect(economy.stock.capacity).toBe(100);
@@ -124,7 +124,7 @@ describe("Village Economy Interfaces", () => {
 
     // 既存のstorageプロパティが維持されていることを確認
     expect(village.storage).toBeDefined();
-    expect(village.storage.food).toBe(5);
+    expect(village.storage.food).toBe(20);
     expect(village.storage.wood).toBe(5);
     expect(village.storage.ore).toBe(2);
 

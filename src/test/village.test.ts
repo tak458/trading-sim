@@ -44,7 +44,7 @@ describe("村システム", () => {
       const village = villages[0];
 
       expect(village.population).toBe(10);
-      expect(village.storage.food).toBe(5);
+      expect(village.storage.food).toBe(20);
       expect(village.storage.wood).toBe(5);
       expect(village.storage.ore).toBe(2);
       expect(village.collectionRadius).toBe(1);
