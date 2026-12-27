@@ -19,6 +19,8 @@ interface DivineUIState {
 
 /** 上バーの高さ */
 const TOP_BAR_HEIGHT = 48;
+/** 下バーの高さ */
+const BOTTOM_BAR_HEIGHT = 56;
 /** 上バーの下に置くパネルの上端 */
 const PANEL_TOP = TOP_BAR_HEIGHT + 8;
 /** パネル同士のすき間 */
@@ -44,7 +46,8 @@ const HELP_LINES = [
   "V: 資源が足りない村の一覧",
   "T: 時間の詳細",
   "P: 動作の重さ（FPSなど）",
-  "上バーの − ＋: ゲーム速度",
+  "下バーの ボタン: キー操作をボタンでもできる",
+  "速度 - +: ゲーム速度（下バー）",
   "マウスホイール: ズーム",
   "= / Shift + -: ズームイン / アウト",
   "中ボタンのドラッグ: 画面の移動",
@@ -75,11 +78,18 @@ export class UIScene extends Phaser.Scene {
   // 上バー
   topBar?: Phaser.GameObjects.Container;
   topBarBackground?: Phaser.GameObjects.Graphics;
-  topBarRight?: Phaser.GameObjects.Container;
+  bottomBar?: Phaser.GameObjects.Container;
+  bottomBarBackground?: Phaser.GameObjects.Graphics;
+  bottomBarButtons?: Phaser.GameObjects.Container;
+  bottomBarButtonsWidth: number = 0;
   timeText?: Phaser.GameObjects.Text;
   speedText?: Phaser.GameObjects.Text;
   resourceTexts: Phaser.GameObjects.Text[] = [];
   divineButton?: UIButton;
+  rangeButton?: UIButton;
+  resourceButton?: UIButton;
+  timeButton?: UIButton;
+  performanceButton?: UIButton;
   statusButton?: UIButton;
   helpButton?: UIButton;
   lastTopBarUpdateTime: number = 0;
@@ -141,6 +151,7 @@ export class UIScene extends Phaser.Scene {
 
     // UI作成
     this.createTopBar();
+    this.createBottomBar();
     this.createHelpPanel();
     this.createDivineUI();
     this.createResourceInfoUI();
@@ -219,6 +230,7 @@ export class UIScene extends Phaser.Scene {
    */
   isPointerOverUI(x: number, y: number): boolean {
     if (y < TOP_BAR_HEIGHT) return true;
+    if (y >= this.screenHeight - BOTTOM_BAR_HEIGHT) return true;
     if (this.villageDetailUI?.contains(x, y)) return true;
     if (this.divineUI?.visible) {
       const left = this.screenWidth - DIVINE_WIDTH - 10;
@@ -236,7 +248,7 @@ export class UIScene extends Phaser.Scene {
   }
 
   /**
-   * 上バーを作る（経過時間、速度、資源の合計、各パネルのボタン）
+   * 上バーを作る（見るだけの表示: 経過時間、速度、資源の合計）
    */
   createTopBar(): void {
     this.topBar = this.add.container(0, 0);
@@ -257,31 +269,13 @@ export class UIScene extends Phaser.Scene {
     this.topBar.add(this.timeText);
 
     // 速度
-    this.topBar.add(
-      this.add.text(
-        150,
-        12,
-        "速度",
-        createTextStyle(FONT_SIZE.normal, UI_COLORS.textDim),
-      ),
+    this.speedText = this.add.text(
+      160,
+      12,
+      "速度 ×1.0",
+      createTextStyle(FONT_SIZE.normal, UI_COLORS.text, { bold: true }),
     );
-    this.topBar.add(
-      createButton(this, 196, 8, 32, 32, "-", () => this.changeSpeed(-1))
-        .container,
-    );
-    this.speedText = this.add
-      .text(
-        262,
-        24,
-        "×1.0",
-        createTextStyle(FONT_SIZE.normal, UI_COLORS.text, { bold: true }),
-      )
-      .setOrigin(0.5);
     this.topBar.add(this.speedText);
-    this.topBar.add(
-      createButton(this, 296, 8, 32, 32, "+", () => this.changeSpeed(1))
-        .container,
-    );
 
     // 資源の合計
     const resourceNames = [
@@ -291,7 +285,7 @@ export class UIScene extends Phaser.Scene {
     ];
     resourceNames.forEach((resource, index) => {
       const text = this.add.text(
-        360 + index * 120,
+        300 + index * 130,
         12,
         `${resource.name} 0`,
         createTextStyle(FONT_SIZE.normal, resource.color, { bold: true }),
@@ -299,26 +293,96 @@ export class UIScene extends Phaser.Scene {
       this.resourceTexts.push(text);
       this.topBar?.add(text);
     });
+  }
 
-    // 右側のボタン
-    this.topBarRight = this.add.container(0, 8);
-    this.topBarRight.setDepth(1000);
-    this.topBarRight.setScrollFactor(0);
-    this.divineButton = createButton(this, 0, 0, 92, 32, "神の力", () =>
-      this.toggleDivineMode(),
+  /**
+   * 下バーを作る（操作: キーでできる操作をすべてボタンにする）
+   */
+  createBottomBar(): void {
+    this.bottomBar = this.add.container(
+      0,
+      this.screenHeight - BOTTOM_BAR_HEIGHT,
     );
-    this.statusButton = createButton(this, 100, 0, 92, 32, "不足", () =>
-      this.toggleVillageStatus(),
+    this.bottomBar.setDepth(1000);
+    this.bottomBar.setScrollFactor(0);
+
+    this.bottomBarBackground = this.add.graphics();
+    this.drawBottomBarBackground();
+    this.bottomBar.add(this.bottomBarBackground);
+
+    // ボタンは横に並べ、あとで画面の中央にそろえる
+    this.bottomBarButtons = this.add.container(0, 10);
+    this.bottomBar.add(this.bottomBarButtons);
+
+    const buttonHeight = 36;
+    let x = 0;
+    const addLabel = (label: string) => {
+      const text = this.add
+        .text(
+          x,
+          buttonHeight / 2,
+          label,
+          createTextStyle(FONT_SIZE.normal, UI_COLORS.textDim),
+        )
+        .setOrigin(0, 0.5);
+      this.bottomBarButtons?.add(text);
+      x += text.width + 8;
+    };
+    const addButton = (
+      label: string,
+      width: number,
+      onClick: () => void,
+    ): UIButton => {
+      const button = createButton(
+        this,
+        x,
+        0,
+        width,
+        buttonHeight,
+        label,
+        onClick,
+      );
+      this.bottomBarButtons?.add(button.container);
+      x += width + 6;
+      return button;
+    };
+    const addGap = () => {
+      x += 14;
+    };
+
+    // ゲーム速度
+    addLabel("速度");
+    addButton("-", 36, () => this.changeSpeed(-1));
+    addButton("+", 36, () => this.changeSpeed(1));
+    addGap();
+
+    // 表示の切り替え（キー: R I T P V D）
+    this.rangeButton = addButton("範囲", 64, () =>
+      this.toggleCollectionRanges(),
     );
-    this.helpButton = createButton(this, 200, 0, 36, 32, "?", () =>
-      this.toggleInstructions(),
+    this.resourceButton = addButton("資源", 64, () =>
+      this.toggleResourceInfo(),
     );
-    this.topBarRight.add([
-      this.divineButton.container,
-      this.statusButton.container,
-      this.helpButton.container,
-    ]);
-    this.positionTopBarRight();
+    this.timeButton = addButton("時間", 64, () => this.toggleTimeDisplay());
+    this.performanceButton = addButton("重さ", 64, () =>
+      this.togglePerformanceMonitor(),
+    );
+    this.statusButton = addButton("不足", 64, () => this.toggleVillageStatus());
+    this.divineButton = addButton("神の力", 88, () => this.toggleDivineMode());
+    addGap();
+
+    // 視点（キー: = Shift+- Z）
+    addLabel("ズーム");
+    addButton("-", 36, () => this.zoomMap(-1));
+    addButton("+", 36, () => this.zoomMap(1));
+    addButton("戻す", 64, () => this.resetMapCamera());
+    addGap();
+
+    // 操作説明（キー: H）
+    this.helpButton = addButton("?", 40, () => this.toggleInstructions());
+
+    this.bottomBarButtonsWidth = x - 6;
+    this.positionBottomBar();
   }
 
   /** 上バーの背景を描く */
@@ -336,9 +400,77 @@ export class UIScene extends Phaser.Scene {
     );
   }
 
-  /** 右側のボタンを画面の右端にそろえる */
-  private positionTopBarRight(): void {
-    this.topBarRight?.setPosition(this.screenWidth - 236 - 12, 8);
+  /** 下バーの背景を描く */
+  private drawBottomBarBackground(): void {
+    if (!this.bottomBarBackground) return;
+    this.bottomBarBackground.clear();
+    this.bottomBarBackground.fillStyle(UI_COLORS.barFill, 0.95);
+    this.bottomBarBackground.fillRect(
+      0,
+      0,
+      this.screenWidth,
+      BOTTOM_BAR_HEIGHT,
+    );
+    this.bottomBarBackground.lineStyle(3, UI_COLORS.panelBorder, 1);
+    this.bottomBarBackground.lineBetween(0, 0, this.screenWidth, 0);
+  }
+
+  /** 下バーを画面の下にそろえ、ボタンを中央に置く */
+  private positionBottomBar(): void {
+    this.bottomBar?.setPosition(0, this.screenHeight - BOTTOM_BAR_HEIGHT);
+    this.drawBottomBarBackground();
+    this.bottomBarButtons?.setX(
+      Math.max(8, (this.screenWidth - this.bottomBarButtonsWidth) / 2),
+    );
+  }
+
+  /** 資源を集める範囲の表示を切り替える */
+  toggleCollectionRanges(): void {
+    const mapScene = this.scene.get("MapScene") as MapScene;
+    if (!mapScene) return;
+    this.rangeButton?.setActive(mapScene.toggleCollectionRanges());
+  }
+
+  /** 資源の詳細パネルを切り替える */
+  toggleResourceInfo(): void {
+    this.resourceInfoState.isDetailedMode =
+      !this.resourceInfoState.isDetailedMode;
+    const mapScene = this.scene.get("MapScene") as MapScene;
+    if (mapScene) {
+      mapScene.setResourceInfoState({
+        isDetailedMode: this.resourceInfoState.isDetailedMode,
+      });
+    }
+    this.updateResourceInfoUI();
+  }
+
+  /** 時間の詳細パネルを切り替える */
+  toggleTimeDisplay(): void {
+    this.showTimeDisplay = !this.showTimeDisplay;
+    this.updateTimeDisplayUI();
+  }
+
+  /** 動作の重さパネルを切り替える */
+  togglePerformanceMonitor(): void {
+    this.showPerformanceMonitor = !this.showPerformanceMonitor;
+    this.updatePerformanceMonitorUI();
+  }
+
+  /** マップをズームする（1 でズームイン、-1 でズームアウト） */
+  zoomMap(direction: 1 | -1): void {
+    const mapScene = this.scene.get("MapScene") as MapScene;
+    if (!mapScene) return;
+    if (direction === 1) {
+      mapScene.zoomIn();
+    } else {
+      mapScene.zoomOut();
+    }
+  }
+
+  /** マップの視点をもとに戻す */
+  resetMapCamera(): void {
+    const mapScene = this.scene.get("MapScene") as MapScene;
+    mapScene?.resetCamera();
   }
 
   /** ゲーム速度を1段階変える */
@@ -368,9 +500,12 @@ export class UIScene extends Phaser.Scene {
     const mapScene = this.scene.get("MapScene") as MapScene;
     if (!mapScene) return;
 
+    this.rangeButton?.setActive(mapScene.isCollectionRangesVisible());
     const timeManager = mapScene.getTimeManager();
     this.timeText?.setText(`経過 ${timeManager.getTimeString().split(".")[0]}`);
-    this.speedText?.setText(`×${timeManager.getConfig().gameSpeed.toFixed(1)}`);
+    this.speedText?.setText(
+      `速度 ×${timeManager.getConfig().gameSpeed.toFixed(1)}`,
+    );
 
     const totals = { food: 0, wood: 0, ore: 0 };
     for (const village of mapScene.getVillages()) {
@@ -511,27 +646,17 @@ export class UIScene extends Phaser.Scene {
 
     // Resource Information関連
     this.input.keyboard?.on("keydown-I", () => {
-      this.resourceInfoState.isDetailedMode =
-        !this.resourceInfoState.isDetailedMode;
-      const mapScene = this.scene.get("MapScene") as MapScene;
-      if (mapScene) {
-        mapScene.setResourceInfoState({
-          isDetailedMode: this.resourceInfoState.isDetailedMode,
-        });
-      }
-      this.updateResourceInfoUI();
+      this.toggleResourceInfo();
     });
 
     // Performance Monitor関連
     this.input.keyboard?.on("keydown-P", () => {
-      this.showPerformanceMonitor = !this.showPerformanceMonitor;
-      this.updatePerformanceMonitorUI();
+      this.togglePerformanceMonitor();
     });
 
     // Time Display関連
     this.input.keyboard?.on("keydown-T", () => {
-      this.showTimeDisplay = !this.showTimeDisplay;
-      this.updateTimeDisplayUI();
+      this.toggleTimeDisplay();
     });
 
     // Village Status関連
@@ -747,7 +872,10 @@ export class UIScene extends Phaser.Scene {
    */
   createResourceInfoUI() {
     // Resource Information UIコンテナを作成（画面左下に配置）
-    this.resourceInfoPanel = this.add.container(10, this.screenHeight - 200);
+    this.resourceInfoPanel = this.add.container(
+      10,
+      this.screenHeight - BOTTOM_BAR_HEIGHT - 190,
+    );
     this.resourceInfoPanel.setDepth(1002);
     this.resourceInfoPanel.setScrollFactor(0); // カメラの影響を受けない
 
@@ -793,6 +921,7 @@ export class UIScene extends Phaser.Scene {
    */
   updateResourceInfoUI() {
     if (!this.resourceInfoPanel) return;
+    this.resourceButton?.setActive(this.resourceInfoState.isDetailedMode);
 
     // モード表示を更新
     this.resourceInfoModeText?.setText(
@@ -811,7 +940,7 @@ export class UIScene extends Phaser.Scene {
   createPerformanceMonitorUI(): void {
     // Performance Monitor UIコンテナを作成（神の力パネルの左に配置）
     this.performanceMonitor = this.add.container(
-      this.screenWidth - DIVINE_WIDTH - 10 - PANEL_GAP - 260,
+      this.screenWidth - 340 - PANEL_GAP - 260,
       PANEL_TOP,
     );
     this.performanceMonitor.setDepth(1004);
@@ -850,6 +979,7 @@ export class UIScene extends Phaser.Scene {
    */
   updatePerformanceMonitorUI(): void {
     if (!this.performanceMonitor) return;
+    this.performanceButton?.setActive(this.showPerformanceMonitor);
     this.performanceMonitor.setVisible(this.showPerformanceMonitor);
   }
 
@@ -896,14 +1026,14 @@ export class UIScene extends Phaser.Scene {
     // Time Display UIコンテナを作成（画面右下に配置）
     this.timeDisplay = this.add.container(
       this.screenWidth - 340,
-      this.screenHeight - 320,
+      this.screenHeight - BOTTOM_BAR_HEIGHT - 340,
     );
     this.timeDisplay.setDepth(1005);
     this.timeDisplay.setScrollFactor(0); // カメラの影響を受けない
 
     // 背景を作成
     const background = this.add.graphics();
-    drawPanel(background, 320, 300);
+    drawPanel(background, 320, 330);
     this.timeDisplay.add(background);
 
     // タイトル
@@ -934,6 +1064,7 @@ export class UIScene extends Phaser.Scene {
    */
   updateTimeDisplayUI() {
     if (!this.timeDisplay || !this.timeDisplayText) return;
+    this.timeButton?.setActive(this.showTimeDisplay);
 
     this.timeDisplay.setVisible(this.showTimeDisplay);
 
@@ -973,7 +1104,7 @@ export class UIScene extends Phaser.Scene {
   updateUIPositions(): void {
     // 上バー
     this.drawTopBarBackground();
-    this.positionTopBarRight();
+    this.positionBottomBar();
 
     // 操作説明
     if (this.helpPanel) {
@@ -994,13 +1125,16 @@ export class UIScene extends Phaser.Scene {
 
     // Resource Information UI
     if (this.resourceInfoPanel) {
-      this.resourceInfoPanel.setPosition(10, this.screenHeight - 200);
+      this.resourceInfoPanel.setPosition(
+        10,
+        this.screenHeight - BOTTOM_BAR_HEIGHT - 190,
+      );
     }
 
     // Performance Monitor UI
     if (this.performanceMonitor) {
       this.performanceMonitor.setPosition(
-        this.screenWidth - DIVINE_WIDTH - 10 - PANEL_GAP - 260,
+        this.screenWidth - 340 - PANEL_GAP - 260,
         PANEL_TOP,
       );
     }
@@ -1009,7 +1143,7 @@ export class UIScene extends Phaser.Scene {
     if (this.timeDisplay) {
       this.timeDisplay.setPosition(
         this.screenWidth - 340,
-        this.screenHeight - 320,
+        this.screenHeight - BOTTOM_BAR_HEIGHT - 340,
       );
     }
   }

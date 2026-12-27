@@ -653,14 +653,7 @@ export class MapScene
   setupInput(): void {
     // キーボード入力設定
     this.input.keyboard?.on("keydown-R", () => {
-      const currentState =
-        this.gameStateManager.getDisplayState().showCollectionRanges;
-      this.gameStateManager.setShowCollectionRanges(!currentState);
-      this.renderCollectionRanges(
-        this.gameStateManager.getVillages(),
-        !currentState,
-        this.renderConfig,
-      );
+      this.toggleCollectionRanges();
     });
 
     this.input.keyboard?.on("keydown-Z", () => {
@@ -669,20 +662,12 @@ export class MapScene
 
     // キーボードでのズーム操作
     this.input.keyboard?.on("keydown-EQUAL", () => {
-      const centerPointer = {
-        x: this.screenWidth / 2,
-        y: this.screenHeight / 2,
-      };
-      this.handleZoom(-100, centerPointer as Phaser.Input.Pointer);
+      this.zoomIn();
     });
 
     this.input.keyboard?.on("keydown-MINUS", () => {
       if (this.input.keyboard?.checkDown(this.input.keyboard.addKey("SHIFT"))) {
-        const centerPointer = {
-          x: this.screenWidth / 2,
-          y: this.screenHeight / 2,
-        };
-        this.handleZoom(100, centerPointer as Phaser.Input.Pointer);
+        this.zoomOut();
       }
     });
 
@@ -723,6 +708,38 @@ export class MapScene
         this.stopCameraPan();
       }
     });
+  }
+
+  /**
+   * 資源を集める範囲の表示を切り替える（Rキーと下バーのボタン）
+   * @returns 切り替え後に表示しているか
+   */
+  toggleCollectionRanges(): boolean {
+    const next = !this.gameStateManager.getDisplayState().showCollectionRanges;
+    this.gameStateManager.setShowCollectionRanges(next);
+    this.renderCollectionRanges(
+      this.gameStateManager.getVillages(),
+      next,
+      this.renderConfig,
+    );
+    return next;
+  }
+
+  /** 資源を集める範囲を表示しているか */
+  isCollectionRangesVisible(): boolean {
+    return this.gameStateManager.getDisplayState().showCollectionRanges;
+  }
+
+  /** 画面の中心を基準にズームインする（=キーと下バーのボタン） */
+  zoomIn(): void {
+    const center = { x: this.screenWidth / 2, y: this.screenHeight / 2 };
+    this.handleZoom(-100, center as Phaser.Input.Pointer);
+  }
+
+  /** 画面の中心を基準にズームアウトする（Shift+-キーと下バーのボタン） */
+  zoomOut(): void {
+    const center = { x: this.screenWidth / 2, y: this.screenHeight / 2 };
+    this.handleZoom(100, center as Phaser.Input.Pointer);
   }
 
   /**

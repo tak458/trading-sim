@@ -81,6 +81,7 @@ export function createButton(
   return {
     container,
     setActive(value: boolean) {
+      if (active === value) return;
       active = value;
       redraw();
     },

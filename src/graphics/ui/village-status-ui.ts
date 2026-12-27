@@ -14,7 +14,7 @@ import { createTextStyle, drawPanel, FONT_SIZE, UI_COLORS } from "./theme";
 import { getSettlementLabel, getSettlementTier } from "./village-visuals";
 
 /** 一度に表示する村の最大数 */
-const MAX_VILLAGES = 4;
+const MAX_VILLAGES = 3;
 
 /**
  * 村の資源不足情報を表示するインターフェース
@@ -56,7 +56,7 @@ export class VillageStatusUI {
 
   // 画面サイズ
   private panelWidth: number = 340;
-  private panelHeight: number = 360;
+  private panelHeight: number = 320;
   private panelX: number = 10;
   private panelY: number = 250;
 
