@@ -13,8 +13,10 @@ import type { Village } from "../../game-systems/world/village";
 import { createTextStyle, drawPanel, FONT_SIZE, UI_COLORS } from "./theme";
 import { getSettlementLabel, getSettlementTier } from "./village-visuals";
 
-/** 一度に表示する村の最大数 */
-const MAX_VILLAGES = 3;
+/** 一覧の1行の高さ（px、文字14pxと行間2px） */
+const LINE_HEIGHT = 21;
+/** パネル上部（タイトル）と下の余白の合計（px） */
+const PANEL_CHROME_HEIGHT = 58;
 
 /**
  * 村の資源不足情報を表示するインターフェース
@@ -51,6 +53,7 @@ export class VillageStatusUI {
 
   // 表示状態
   private isVisible: boolean = false;
+  private lastShortageInfo: VillageShortageInfo[] | null = null;
   private lastUpdateTime: number = 0;
   private updateInterval: number = 1000; // 1秒間隔で更新
 
@@ -266,6 +269,7 @@ export class VillageStatusUI {
    */
   private updateStatusDisplay(shortageInfoList: VillageShortageInfo[]): void {
     if (!this.statusText) return;
+    this.lastShortageInfo = shortageInfoList;
 
     if (shortageInfoList.length === 0) {
       // 不足がない場合
@@ -293,8 +297,9 @@ export class VillageStatusUI {
     );
     displayLines.push("");
 
-    // 各村の詳細情報（多いと画面からはみ出すので上位だけ）
-    for (let i = 0; i < Math.min(shortageInfoList.length, MAX_VILLAGES); i++) {
+    // 各村の詳細情報（パネルの高さに入る数だけ）
+    const maxVillages = this.getMaxVillages();
+    for (let i = 0; i < Math.min(shortageInfoList.length, maxVillages); i++) {
       const info = shortageInfoList[i];
       const village = info.village;
       const tierName = getSettlementLabel(
@@ -318,9 +323,11 @@ export class VillageStatusUI {
     }
 
     // 表示しきれない村がある場合
-    if (shortageInfoList.length > MAX_VILLAGES) {
+    if (shortageInfoList.length > maxVillages) {
       displayLines.push(
-        `ほか ${shortageInfoList.length - MAX_VILLAGES} か所で不足`,
+        maxVillages === 0
+          ? `${shortageInfoList.length} か所で不足`
+          : `ほか ${shortageInfoList.length - maxVillages} か所で不足`,
       );
     }
 
@@ -335,6 +342,16 @@ export class VillageStatusUI {
     } else {
       this.statusText.setColor(UI_COLORS.accent);
     }
+  }
+
+  /**
+   * パネルの高さに入る村の数（見出し2行と「ほか」1行を除き、1村3行）
+   */
+  private getMaxVillages(): number {
+    const lines = Math.floor(
+      (this.panelHeight - PANEL_CHROME_HEIGHT) / LINE_HEIGHT,
+    );
+    return Math.max(0, Math.floor((lines - 3) / 3));
   }
 
   /**
@@ -423,6 +440,11 @@ export class VillageStatusUI {
 
     if (this.statusText) {
       this.statusText.setWordWrapWidth(width - 32);
+    }
+
+    // 高さが変わったら、入る数で表示し直す
+    if (this.lastShortageInfo) {
+      this.updateStatusDisplay(this.lastShortageInfo);
     }
   }
 

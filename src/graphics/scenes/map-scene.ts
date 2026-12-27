@@ -488,16 +488,10 @@ export class MapScene
   }
 
   // UIRenderer interface implementation
-  // ツールチップはズームの影響を受けないよう UIScene に描かせる（x, y は画面座標）
-  showTooltip(x: number, y: number, content: string): void {
-    const uiScene = this.scene.get("UIScene") as UIScene | undefined;
-    uiScene?.showTileTooltip?.(x, y, content);
-  }
+  // タイル情報は UIScene の左下パネルに出すので、ツールチップは使わない
+  showTooltip(_x: number, _y: number, _content: string): void {}
 
-  hideTooltip(): void {
-    const uiScene = this.scene.get("UIScene") as UIScene | undefined;
-    uiScene?.hideTileTooltip?.();
-  }
+  hideTooltip(): void {}
 
   updateVillageTexts(villages: Village[], config: RenderConfig): void {
     // 村の数が変わったときだけ作り直す
@@ -532,29 +526,6 @@ export class MapScene
 
   setVisible(visible: boolean): void {
     this.scene.setVisible(visible);
-  }
-
-  /**
-   * Show hover tooltip for a specific tile
-   */
-  private showHoverTooltipForTile(
-    mouseX: number,
-    mouseY: number,
-    tileX: number,
-    tileY: number,
-  ): void {
-    const tileInfo = this.gameStateManager.getTileInfo(tileX, tileY);
-    if (!tileInfo) return;
-
-    const { tile } = tileInfo;
-    const resourceManager = this.gameStateManager.getResourceManager();
-    if (!resourceManager) return;
-
-    const visualState = resourceManager.getVisualState(tile);
-
-    const tooltipInfo = this.formatTileTooltip(tileX, tileY, tile, visualState);
-
-    this.showTooltip(mouseX, mouseY, tooltipInfo.join("\n"));
   }
 
   // CameraController interface implementation
@@ -697,7 +668,6 @@ export class MapScene
 
       this.handleTileClick(pointer);
       this.handleVillageClick(pointer);
-      this.handleResourceInfoClick(pointer);
     });
   }
 
@@ -791,7 +761,6 @@ export class MapScene
   startCameraPan(pointer: Phaser.Input.Pointer): void {
     this.isDragging = true;
     this.lastPointerPosition = { x: pointer.x, y: pointer.y };
-    this.hideTooltip();
     this.input.setDefaultCursor("grabbing");
   }
 
@@ -940,10 +909,7 @@ export class MapScene
 
     // UIパネルの上ではツールチップを出さない
     const uiScene = this.scene.get("UIScene") as UIScene | undefined;
-    if (uiScene?.isPointerOverUI?.(pointer.x, pointer.y)) {
-      this.hideTooltip();
-      return;
-    }
+    if (uiScene?.isPointerOverUI?.(pointer.x, pointer.y)) return;
 
     // クリック位置をワールド座標に変換してからタイル座標に変換
     const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
@@ -958,74 +924,13 @@ export class MapScene
       tileY >= this.renderConfig.mapSize
     ) {
       this.gameStateManager.setResourceInfoState({ hoveredTile: null });
-      this.hideTooltip();
       return;
     }
 
-    // ホバー状態を更新
+    // ホバー状態を更新（左下パネルがこの値を読む）
     this.gameStateManager.setResourceInfoState({
       hoveredTile: { x: tileX, y: tileY },
     });
-
-    // 詳細モードでない場合はツールチップを表示
-    const resourceInfoState =
-      this.gameStateManager.getDisplayState().resourceInfoState;
-    if (!resourceInfoState.isDetailedMode) {
-      this.showHoverTooltipForTile(pointer.x, pointer.y, tileX, tileY);
-    } else {
-      this.hideTooltip();
-    }
-  }
-
-  /**
-   * Resource Info クリック処理
-   */
-  handleResourceInfoClick(pointer: Phaser.Input.Pointer): void {
-    // Divine Interventionモードがアクティブな場合は処理しない
-    if (this.gameStateManager.getDisplayState().divineState.isActive) return;
-
-    // クリック位置をワールド座標に変換してからタイル座標に変換
-    const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-    const tileX = Math.floor(worldPoint.x / TILE_SIZE);
-    const tileY = Math.floor(worldPoint.y / TILE_SIZE);
-
-    // マップ範囲内かチェック
-    if (tileX < 0 || tileX >= MAP_SIZE || tileY < 0 || tileY >= MAP_SIZE) {
-      this.getResourceInfoState().selectedTile = null;
-      return;
-    }
-
-    // 詳細モードの場合のみタイル選択を処理
-    if (this.getResourceInfoState().isDetailedMode) {
-      this.getResourceInfoState().selectedTile = { x: tileX, y: tileY };
-    }
-  }
-
-  /**
-   * タイルのツールチップ文言を作る
-   */
-  private formatTileTooltip(
-    tileX: number,
-    tileY: number,
-    tile: Tile,
-    visualState: ResourceVisualState,
-  ): string[] {
-    const typeNames: Record<string, string> = {
-      water: "水",
-      land: "平地",
-      forest: "森",
-      mountain: "山",
-      road: "道",
-    };
-    return [
-      `タイル (${tileX}, ${tileY}) ${typeNames[tile.type] ?? tile.type}`,
-      "",
-      `食料 ${tile.resources.food.toFixed(1)} / ${tile.maxResources.food}`,
-      `木材 ${tile.resources.wood.toFixed(1)} / ${tile.maxResources.wood}`,
-      `鉱石 ${tile.resources.ore.toFixed(1)} / ${tile.maxResources.ore}`,
-      "",
-      `枯渇 ${((1 - visualState.recoveryProgress) * 100).toFixed(0)}%`,
-    ];
   }
 
   /**
@@ -1042,12 +947,13 @@ export class MapScene
     const tileX = worldPoint.x / this.renderConfig.tileSize - 0.5;
     const tileY = worldPoint.y / this.renderConfig.tileSize - 0.5;
 
-    // 1.5タイル以内で、いちばん近い村を選ぶ
+    // 絵の大きさの範囲内で、いちばん近い村を選ぶ（村・町は1.5タイル、都市は2タイル）
     let nearest: Village | null = null;
-    let nearestDistance = 1.5;
+    let nearestDistance = Number.POSITIVE_INFINITY;
     for (const v of this.gameStateManager.getVillages()) {
       const distance = Math.hypot(v.x - tileX, v.y - tileY);
-      if (distance <= nearestDistance) {
+      const hitRadius = getSettlementTier(v.population) === "city" ? 2 : 1.5;
+      if (distance <= hitRadius && distance < nearestDistance) {
         nearest = v;
         nearestDistance = distance;
       }

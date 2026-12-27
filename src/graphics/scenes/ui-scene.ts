@@ -4,6 +4,7 @@ import { SupplyDemandBalancer } from "../../game-systems/economy/supply-demand-b
 import type { Tile } from "../../game-systems/world/map";
 import { getEconomyManagers } from "../../game-systems/world/village";
 import { createTextStyle, drawPanel, FONT_SIZE, UI_COLORS } from "../ui/theme";
+import { TileInfoUI } from "../ui/tile-info-ui";
 import { createButton, type UIButton } from "../ui/ui-widgets";
 import { VillageDetailUI } from "../ui/village-detail-ui";
 import { VillageStatusUI } from "../ui/village-status-ui";
@@ -28,9 +29,11 @@ const PANEL_GAP = 8;
 /** 神の力パネルの大きさ */
 const DIVINE_WIDTH = 240;
 const DIVINE_HEIGHT = 270;
-/** 資源詳細パネルの大きさ */
-const RESOURCE_INFO_WIDTH = 320;
-const RESOURCE_INFO_HEIGHT = 180;
+/** 不足の一覧の大きさ */
+const VILLAGE_STATUS_WIDTH = 340;
+const VILLAGE_STATUS_MAX_HEIGHT = 320;
+/** タイル情報を更新する間隔（ミリ秒） */
+const TILE_INFO_UPDATE_INTERVAL = 100;
 /** デバッグダイアログの大きさ */
 const DEBUG_WIDTH = 320;
 const DEBUG_HEIGHT = 250;
@@ -48,7 +51,7 @@ const HELP_LINES = [
   "村をクリック: 村の詳細",
   "R: 資源を集める範囲の表示",
   "D: 神の力（資源を増減）",
-  "I: 資源の詳細パネル",
+  "I: タイル情報パネル（左下）",
   "V: 資源が足りない村の一覧",
   "P: デバッグ情報（FPS、時間など）",
   "下バーの ボタン: キー操作をボタンでもできる",
@@ -117,11 +120,6 @@ export class UIScene extends Phaser.Scene {
     Record<DivineUIState["selectedResource"], UIButton>
   > = {};
 
-  // Resource Information UI Elements
-  resourceInfoPanel?: Phaser.GameObjects.Container;
-  resourceInfoText?: Phaser.GameObjects.Text;
-  resourceInfoModeText?: Phaser.GameObjects.Text;
-
   // デバッグダイアログ（動作の重さと時間の情報）
   debugPanel?: Phaser.GameObjects.Container;
   debugText?: Phaser.GameObjects.Text;
@@ -135,10 +133,9 @@ export class UIScene extends Phaser.Scene {
     averageUpdateTime: 0,
   };
 
-  // マップ上のタイル情報（ズームしない）
-  tileTooltip?: Phaser.GameObjects.Container;
-  tileTooltipBackground?: Phaser.GameObjects.Graphics;
-  tileTooltipText?: Phaser.GameObjects.Text;
+  // 左下のタイル情報パネル（資源ボタン / I キー）
+  tileInfoUI?: TileInfoUI;
+  lastTileInfoUpdateTime: number = 0;
 
   // Village Status UI
   villageStatusUI?: VillageStatusUI;
@@ -159,11 +156,11 @@ export class UIScene extends Phaser.Scene {
     this.createBottomBar();
     this.createHelpPanel();
     this.createDivineUI();
-    this.createResourceInfoUI();
     this.createDebugUI();
-    this.createTileTooltip();
     this.createVillageStatusUI();
     this.villageDetailUI = new VillageDetailUI(this, 10, PANEL_TOP);
+    this.tileInfoUI = new TileInfoUI(this, 10, 0);
+    this.layoutLeftPanels();
 
     // 入力設定
     this.setupInput();
@@ -193,6 +190,16 @@ export class UIScene extends Phaser.Scene {
       ) {
         this.lastVillageDetailUpdateTime = updateStartTime;
         this.refreshVillageDetail();
+      }
+
+      // タイル情報パネルを更新
+      if (
+        this.tileInfoUI?.isVisible() &&
+        updateStartTime - this.lastTileInfoUpdateTime >
+          TILE_INFO_UPDATE_INTERVAL
+      ) {
+        this.lastTileInfoUpdateTime = updateStartTime;
+        this.refreshTileInfo();
       }
 
       // UI更新
@@ -243,13 +250,13 @@ export class UIScene extends Phaser.Scene {
     if (y >= this.screenHeight - BOTTOM_BAR_HEIGHT) return true;
     if (this.villageDetailUI?.contains(x, y)) return true;
     if (this.villageStatusUI?.contains(x, y)) return true;
+    if (this.tileInfoUI?.contains(x, y)) return true;
 
     // 開いているパネルの上か調べる
     const panels: Array<
       [Phaser.GameObjects.Container | undefined, number, number]
     > = [
       [this.divineUI, DIVINE_WIDTH, DIVINE_HEIGHT],
-      [this.resourceInfoPanel, RESOURCE_INFO_WIDTH, RESOURCE_INFO_HEIGHT],
       [this.debugPanel, DEBUG_WIDTH, DEBUG_HEIGHT],
     ];
     for (const [panel, width, height] of panels) {
@@ -539,6 +546,7 @@ export class UIScene extends Phaser.Scene {
   showVillageDetail(selected: { x: number; y: number } | null): void {
     this.selectedVillage = selected;
     this.refreshVillageDetail();
+    this.layoutLeftPanels();
   }
 
   /** 選択中の村の最新の値をパネルに反映する */
@@ -560,6 +568,7 @@ export class UIScene extends Phaser.Scene {
     } else {
       this.selectedVillage = null;
       this.villageDetailUI.show(null);
+      this.layoutLeftPanels();
     }
   }
 
@@ -836,6 +845,7 @@ export class UIScene extends Phaser.Scene {
 
     // タイル情報を更新
     this.updateTileInfo();
+    this.refreshTileInfo();
   }
 
   /**
@@ -865,70 +875,69 @@ export class UIScene extends Phaser.Scene {
   }
 
   /**
-   * Resource Information UI作成
+   * 左下のタイル情報パネルの表示/非表示を反映する
    */
-  createResourceInfoUI() {
-    // Resource Information UIコンテナを作成（画面左下に配置）
-    this.resourceInfoPanel = this.add.container(
-      10,
-      this.screenHeight - BOTTOM_BAR_HEIGHT - 190,
-    );
-    this.resourceInfoPanel.setDepth(1002);
-    this.resourceInfoPanel.setScrollFactor(0); // カメラの影響を受けない
-
-    // 背景を作成
-    const background = this.add.graphics();
-    drawPanel(background, RESOURCE_INFO_WIDTH, RESOURCE_INFO_HEIGHT);
-    this.resourceInfoPanel.add(background);
-
-    // タイトル
-    this.resourceInfoPanel.add(
-      this.add.text(
-        16,
-        12,
-        "資源の詳細",
-        createTextStyle(FONT_SIZE.title, UI_COLORS.accent, { bold: true }),
-      ),
-    );
-
-    // モード表示
-    this.resourceInfoModeText = this.add.text(
-      16,
-      42,
-      "I キーで切り替え",
-      createTextStyle(FONT_SIZE.small, UI_COLORS.textDim),
-    );
-    this.resourceInfoPanel.add(this.resourceInfoModeText);
-
-    // 資源情報表示テキスト
-    this.resourceInfoText = this.add.text(
-      16,
-      68,
-      "タイルにカーソルを合わせると資源が出ます",
-      createTextStyle(FONT_SIZE.small, UI_COLORS.text, { wrapWidth: 288 }),
-    );
-    this.resourceInfoPanel.add(this.resourceInfoText);
-
-    // 初期状態では非表示
-    this.resourceInfoPanel.setVisible(false);
+  updateResourceInfoUI() {
+    this.resourceButton?.setActive(this.resourceInfoState.isDetailedMode);
+    this.tileInfoUI?.setVisible(this.resourceInfoState.isDetailedMode);
+    if (this.resourceInfoState.isDetailedMode) {
+      this.refreshTileInfo();
+    }
+    this.layoutLeftPanels();
   }
 
   /**
-   * Resource Information UI更新
+   * タイル情報パネルの中身を更新する
+   * 神の力が ON でタイルを選んでいるときは、そのタイルに固定する
    */
-  updateResourceInfoUI() {
-    if (!this.resourceInfoPanel) return;
-    this.resourceButton?.setActive(this.resourceInfoState.isDetailedMode);
+  refreshTileInfo(): void {
+    if (!this.tileInfoUI) return;
+    const mapScene = this.scene.get("MapScene") as MapScene;
+    if (!mapScene) return;
 
-    // モード表示を更新
-    this.resourceInfoModeText?.setText(
-      this.resourceInfoState.isDetailedMode
-        ? "詳細モード（I キーで閉じる）"
-        : "I キーで切り替え",
+    const selected = this.divineState.isActive
+      ? mapScene.getSelectedTileInfo()
+      : null;
+    const info = selected ?? mapScene.getHoveredTileInfo();
+    if (!info) {
+      this.tileInfoUI.update(null);
+      return;
+    }
+
+    const visualState = mapScene
+      .getResourceManager()
+      ?.getVisualState(info.tile);
+    this.tileInfoUI.update({
+      x: info.x,
+      y: info.y,
+      tile: info.tile,
+      recoveryProgress: visualState?.recoveryProgress ?? 1,
+      pinned: selected !== null,
+    });
+  }
+
+  /**
+   * 左側のパネルの位置と高さをそろえる
+   * 不足の一覧は、下のタイル情報パネルや下バーに当たらない高さに縮める
+   */
+  layoutLeftPanels(): void {
+    const tileInfoTop =
+      this.screenHeight - BOTTOM_BAR_HEIGHT - TileInfoUI.HEIGHT - PANEL_GAP;
+    this.tileInfoUI?.setPosition(10, tileInfoTop);
+
+    // 村の詳細を開いていないときは、一覧を上に詰める
+    const statusTop = this.villageDetailUI?.isVisible()
+      ? PANEL_TOP + VillageDetailUI.HEIGHT + PANEL_GAP
+      : PANEL_TOP;
+    const statusBottom = this.tileInfoUI?.isVisible()
+      ? tileInfoTop - PANEL_GAP
+      : this.screenHeight - BOTTOM_BAR_HEIGHT - PANEL_GAP;
+    const statusHeight = Math.max(
+      120,
+      Math.min(VILLAGE_STATUS_MAX_HEIGHT, statusBottom - statusTop),
     );
-
-    // パネルの表示/非表示を切り替え
-    this.resourceInfoPanel.setVisible(this.resourceInfoState.isDetailedMode);
+    this.villageStatusUI?.updatePosition(10, statusTop);
+    this.villageStatusUI?.updateSize(VILLAGE_STATUS_WIDTH, statusHeight);
   }
 
   /**
@@ -1012,62 +1021,6 @@ export class UIScene extends Phaser.Scene {
   }
 
   /**
-   * マップ上のタイル情報の入れ物を作る（ズームの影響を受けないよう UIScene に置く）
-   */
-  createTileTooltip(): void {
-    this.tileTooltip = this.add.container(0, 0);
-    this.tileTooltip.setDepth(1020);
-    this.tileTooltip.setScrollFactor(0);
-
-    this.tileTooltipBackground = this.add.graphics();
-    this.tileTooltip.add(this.tileTooltipBackground);
-
-    this.tileTooltipText = this.add.text(
-      10,
-      8,
-      "",
-      createTextStyle(FONT_SIZE.small, UI_COLORS.text),
-    );
-    this.tileTooltip.add(this.tileTooltipText);
-
-    this.tileTooltip.setVisible(false);
-  }
-
-  /**
-   * タイル情報を画面座標(x, y)の近くに出す（MapScene から呼ばれる）
-   */
-  showTileTooltip(x: number, y: number, content: string): void {
-    if (
-      !this.tileTooltip ||
-      !this.tileTooltipText ||
-      !this.tileTooltipBackground
-    ) {
-      return;
-    }
-
-    this.tileTooltipText.setText(content);
-    const width = this.tileTooltipText.width + 20;
-    const height = this.tileTooltipText.height + 16;
-    drawPanel(this.tileTooltipBackground, width, height);
-
-    // カーソルの右下に出し、画面からはみ出すときは反対側に出す
-    const offset = 16;
-    let left = x + offset;
-    let top = y + offset;
-    if (left + width > this.screenWidth) left = x - offset - width;
-    if (top + height > this.screenHeight - BOTTOM_BAR_HEIGHT) {
-      top = y - offset - height;
-    }
-    this.tileTooltip.setPosition(Math.max(0, left), Math.max(0, top));
-    this.tileTooltip.setVisible(true);
-  }
-
-  /** タイル情報を隠す */
-  hideTileTooltip(): void {
-    this.tileTooltip?.setVisible(false);
-  }
-
-  /**
    * Village Status UI作成
    */
   createVillageStatusUI() {
@@ -1076,12 +1029,6 @@ export class UIScene extends Phaser.Scene {
 
     // VillageStatusUIを作成
     this.villageStatusUI = new VillageStatusUI(this, supplyDemandBalancer);
-
-    // 村の詳細パネルの下に置く
-    this.villageStatusUI.updatePosition(
-      10,
-      PANEL_TOP + VillageDetailUI.HEIGHT + PANEL_GAP,
-    );
   }
 
   /**
@@ -1128,13 +1075,8 @@ export class UIScene extends Phaser.Scene {
       );
     }
 
-    // Resource Information UI
-    if (this.resourceInfoPanel) {
-      this.resourceInfoPanel.setPosition(
-        10,
-        this.screenHeight - BOTTOM_BAR_HEIGHT - 190,
-      );
-    }
+    // 左側のパネル
+    this.layoutLeftPanels();
 
     // デバッグダイアログ
     if (this.debugPanel) {
