@@ -20,7 +20,7 @@ export interface TimeConfig {
 
 import type { GameTime } from "../shared-types";
 
-export const DEFAULT_TIME_CONFIG: TimeConfig = {
+const DEFAULT_TIME_CONFIG: TimeConfig = {
   gameSpeed: 1.0,
   ticksPerSecond: 1, // 1 TPS (1秒に1回)
   resourceUpdateInterval: 1, // 毎ティック資源更新（1秒に1回）

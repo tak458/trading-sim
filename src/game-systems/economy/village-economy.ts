@@ -26,7 +26,7 @@ export interface Consumption {
 /**
  * 資源のストック情報を表すインターフェース
  */
-export interface Stock {
+interface Stock {
   food: number;
   wood: number;
   ore: number;
@@ -36,7 +36,7 @@ export interface Stock {
 /**
  * 建物情報を表すインターフェース
  */
-export interface Buildings {
+interface Buildings {
   count: number; // 現在の建物数
   targetCount: number; // 人口に基づく目標建物数
   constructionQueue: number; // 建設待ち数

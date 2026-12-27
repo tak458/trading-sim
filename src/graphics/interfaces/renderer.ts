@@ -16,12 +16,6 @@ export interface CameraInfo {
   bounds: { left: number; right: number; top: number; bottom: number };
 }
 
-export interface VisualState {
-  opacity: number;
-  isDepleted: boolean;
-  recoveryProgress: number;
-}
-
 /**
  * Interface for map rendering operations
  */
@@ -75,19 +69,4 @@ export interface InputHandler {
     callback: (delta: number, pointer: { x: number; y: number }) => void,
   ): void;
   onPan(callback: (deltaX: number, deltaY: number) => void): void;
-}
-
-/**
- * Main graphics system interface
- */
-export interface GraphicsSystem {
-  mapRenderer: MapRenderer;
-  uiRenderer: UIRenderer;
-  cameraController: CameraController;
-  inputHandler: InputHandler;
-
-  initialize(config: RenderConfig): void;
-  update(): void;
-  resize(width: number, height: number): void;
-  destroy(): void;
 }

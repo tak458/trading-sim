@@ -18,7 +18,7 @@ export type ResourceType = "food" | "wood" | "ore";
 /**
  * 村の資源バランス情報を表すインターフェース
  */
-export interface VillageResourceBalance {
+interface VillageResourceBalance {
   village: Village;
   resourceType: ResourceType;
   level: SupplyDemandLevel;

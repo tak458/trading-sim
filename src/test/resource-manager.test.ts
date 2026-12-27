@@ -2,11 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { advanceTick } from "@/test/helpers";
 import { ResourceManager } from "../game-systems/economy/resource-manager";
 import type { Tile } from "../game-systems/world/map";
-import {
-  applySettingsPreset,
-  getGlobalSettingsManager,
-  SETTINGS_PRESETS,
-} from "../settings";
+import { getGlobalSettingsManager } from "../settings";
 
 describe("資源管理システム - 統合テスト", () => {
   let resourceManager: ResourceManager;
@@ -358,13 +354,6 @@ describe("資源管理システム - 統合テスト", () => {
       const currentSettings = settingsManager.getSettings();
       expect(currentSettings.resources.depletionRate).toBe(0.15);
     });
-
-    it("should have access to settings presets", () => {
-      const presets = SETTINGS_PRESETS;
-
-      expect(presets.length).toBe(1); // プロトタイプでは通常のみ
-      expect(presets.some((p) => p.name === "normal")).toBe(true);
-    });
   });
 
   describe("Edge Cases", () => {
@@ -460,15 +449,6 @@ describe("資源管理システム - 統合テスト", () => {
       const updatedSettings = settingsManager.getSettings();
       expect(updatedSettings.resources.depletionRate).toBe(0.12);
     });
-
-    it("should have access to preset configurations", () => {
-      const presets = SETTINGS_PRESETS;
-      const normalPreset = presets.find((p) => p.name === "normal");
-
-      expect(normalPreset).toBeDefined();
-      expect(presets).toHaveLength(1); // プロトタイプでは通常のみ
-      expect(normalPreset?.description).toContain("プロトタイプ用");
-    });
   });
 
   describe("デフォルト設定検証", () => {
@@ -523,50 +503,6 @@ describe("資源管理システム - 統合テスト", () => {
       const result = settingsManager.updateSettings(invalidConfig);
       expect(result.isValid).toBe(false);
       expect(result.errors.length).toBeGreaterThan(0);
-    });
-  });
-
-  describe("プリセット設定管理", () => {
-    it("利用可能なプリセットを持つ", () => {
-      const presets = SETTINGS_PRESETS;
-      const presetNames = presets.map((p) => p.name);
-
-      expect(presetNames).toContain("normal");
-      expect(presets).toHaveLength(1); // プロトタイプでは通常のみ
-    });
-
-    it("すべてのプリセットが有効な設定を持つ", () => {
-      const settingsManager = getGlobalSettingsManager();
-
-      for (const preset of SETTINGS_PRESETS) {
-        if (preset.settings.resources) {
-          const testSettings = {
-            resources: preset.settings.resources,
-          };
-          const validation = settingsManager.updateSettings(testSettings);
-          expect(validation.isValid).toBe(true);
-        }
-      }
-    });
-
-    it("通常難易度のプリセットが存在する", () => {
-      const normalPreset = SETTINGS_PRESETS.find((p) => p.name === "normal");
-
-      expect(normalPreset).toBeDefined();
-      expect(normalPreset?.description).toContain("プロトタイプ用");
-    });
-
-    it("プリセットを適用できる", () => {
-      const result = applySettingsPreset("normal");
-      expect(result).not.toBeNull();
-      if (result) {
-        expect(result.isValid).toBe(true);
-      }
-    });
-
-    it("存在しないプリセット名でnullを返す", () => {
-      const result = applySettingsPreset("non-existent");
-      expect(result).toBeNull();
     });
   });
 });

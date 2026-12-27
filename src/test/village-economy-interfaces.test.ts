@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  Buildings,
   Consumption,
   Production,
-  Stock,
   type SupplyDemandStatus,
   VillageEconomy,
 } from "../game-systems/economy/village-economy";

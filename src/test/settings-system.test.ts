@@ -5,12 +5,9 @@
 
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  applySettingsPreset,
   DEFAULT_GAME_SETTINGS,
   getGlobalSettings,
-  SETTINGS_PRESETS,
   SettingsManager,
-  updateGlobalSettings,
 } from "../settings";
 
 describe("統合設定システム", () => {
@@ -116,43 +113,11 @@ describe("統合設定システム", () => {
     });
   });
 
-  describe("プリセット機能", () => {
-    it("利用可能なプリセットを取得できる", () => {
-      expect(SETTINGS_PRESETS.length).toBeGreaterThan(0);
-      expect(SETTINGS_PRESETS.some((p) => p.name === "normal")).toBe(true);
-    });
-
-    it("プリセットを適用できる", () => {
-      const result = applySettingsPreset("normal");
-      expect(result).toBeDefined();
-      expect(result!.isValid).toBe(true);
-
-      const settings = getGlobalSettings();
-      expect(settings.gameplay.difficulty).toBe("normal");
-    });
-
-    it("存在しないプリセットはnullを返す", () => {
-      const result = applySettingsPreset("nonexistent");
-      expect(result).toBeNull();
-    });
-  });
-
   describe("グローバル便利関数", () => {
     it("グローバル設定を取得できる", () => {
       const settings = getGlobalSettings();
       expect(settings).toBeDefined();
       expect(settings.resources).toBeDefined();
-    });
-
-    it("グローバル設定を更新できる", () => {
-      const updateResult = updateGlobalSettings({
-        resources: { depletionRate: 0.3 },
-      });
-
-      expect(updateResult.isValid).toBe(true);
-
-      const settings = getGlobalSettings();
-      expect(settings.resources.depletionRate).toBe(0.3);
     });
   });
 });

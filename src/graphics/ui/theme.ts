@@ -6,7 +6,7 @@
 import type Phaser from "phaser";
 
 /** 日本語を表示できるフォント指定 */
-export const UI_FONT =
+const UI_FONT =
   '"Noto Sans JP", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif';
 
 /** 文字サイズ（px） */
