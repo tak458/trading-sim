@@ -11,6 +11,8 @@
 ```
 src/
 ├── settings.ts                    # Centralized settings system (singleton)
+├── settings-types.ts              # Settings type definitions (re-exported from settings.ts)
+├── settings-defaults.ts           # Default settings values (re-exported from settings.ts)
 ├── main.ts                        # Application entry point
 ├── config-example.ts              # Configuration examples
 ├── game-systems/                  # Pure business logic (no graphics)

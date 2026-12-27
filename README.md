@@ -104,6 +104,8 @@
 ```
 src/
 ├── settings.ts                    # 統合設定システム
+├── settings-types.ts              # 設定の型定義（settings.ts から再エクスポート）
+├── settings-defaults.ts           # 設定のデフォルト値（settings.ts から再エクスポート）
 ├── main.ts                        # エントリーポイント
 ├── game-systems/                  # ゲームロジック（ビジネスロジック）
 │   ├── economy/                   # 経済システム
